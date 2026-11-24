@@ -103,3 +103,16 @@
 @media (hover:none) { .home-card-play,.home-playlist-listen { opacity:1;transform:none; } }
 @media (prefers-reduced-motion:reduce) { .home-card-play,.home-playlist-listen,.home-cover-open img,.home-station-play { transition:none;transform:none; } }
 html.no-motion .home-page { .home-card-play,.home-playlist-listen,.home-cover-open img,.home-station-play { transition:none;transform:none; } }
+
+.home-shortcuts-phone { display: contents; }
+.home-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+
+  .home-resume { width: min(100%, 320px); margin: 0; }
+  .home-quick-launch { flex: 1 1 190px; min-width: 0; margin: 0; }
+}

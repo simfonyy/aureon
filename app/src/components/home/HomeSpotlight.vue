@@ -1,36 +1,47 @@
 <template>
   <section v-if="release || recent.items.length" class="home-spotlight">
-    <div v-if="release" class="spot-release" @mouseenter="hovered = true" @mouseleave="hovered = false"
+    <article v-if="release" class="spot-release" @mouseenter="hovered = true" @mouseleave="hovered = false"
       @focusin="focused = true" @focusout="onFocusOut">
-      <div v-if="releases.length > 1" class="spot-nav" aria-label="Выбор релиза" role="group">
-        <button type="button" aria-label="Предыдущий релиз" @click="advance(-1)"><Icon name="chevronLeft" :size="15" /></button>
-        <span>{{ index + 1 }} / {{ releases.length }}</span>
-        <button type="button" aria-label="Следующий релиз" @click="advance(1)"><Icon name="chevronRight" :size="15" /></button>
+      <img v-if="release.cover_url" class="spot-atmosphere" :src="release.cover_url" alt="" />
+      <div class="spot-info">
+        <div class="spot-meta">
+          <span>Новый релиз</span>
+          <time v-if="releaseDateLabel(release.release_date)" :datetime="release.release_date || undefined">{{ releaseDateLabel(release.release_date) }}</time>
+        </div>
+        <div :key="release.id" class="spot-copy">
+          <h2><router-link :to="'/album/' + release.id">{{ release.title }}</router-link></h2>
+          <p>{{ artistNames(release.artists) }}</p>
+        </div>
+        <div class="spot-controls">
+          <button class="spot-play" type="button" :aria-label="'Слушать ' + release.title" :disabled="loadingAlbum === release.id" @click="emit('play', release)">
+            <q-spinner v-if="loadingAlbum === release.id" size="17px" /><Icon v-else name="play" :size="17" />Слушать
+          </button>
+          <div v-if="releases.length > 1" class="spot-nav" role="group" aria-label="Выбор релиза">
+            <button type="button" aria-label="Предыдущий релиз" @click="advance(-1)"><Icon name="chevronLeft" :size="16" /></button>
+            <span>{{ index + 1 }} / {{ releases.length }}</span>
+            <button type="button" aria-label="Следующий релиз" @click="advance(1)"><Icon name="chevronRight" :size="16" /></button>
+          </div>
+        </div>
       </div>
-      <button type="button" class="spot-open" :aria-label="'Открыть альбом ' + release.title" @click="router.push('/album/' + release.id)">
+      <router-link class="spot-art" :to="'/album/' + release.id" :aria-label="'Открыть альбом ' + release.title">
         <img v-if="release.cover_url" :key="release.id" :src="release.cover_url" alt="" />
-        <span :key="release.id + '-title'" class="spot-copy">
-          <small>Новый релиз</small>
-          <strong>{{ release.title }}</strong><span>{{ artistNames(release.artists) }}</span>
-        </span>
-      </button>
-      <button class="spot-play" type="button" :aria-label="'Слушать ' + release.title" :disabled="loadingAlbum === release.id" @click="emit('play', release)">
-        <q-spinner v-if="loadingAlbum === release.id" size="18px" /><Icon v-else name="play" :size="21" />
-      </button>
-    </div>
-    <div v-if="recent.items.length" class="spot-recent">
-      <h2>Недавно слушали</h2>
-      <router-link v-for="row in recent.items" :key="row.kind + row.id" :to="(row.kind === 'album' ? '/album/' : '/playlists/') + row.id">
-        <img v-if="row.cover" :src="row.cover" alt="" /><Icon v-else :name="row.kind === 'album' ? 'album' : 'queue'" :size="26" />
-        <span><strong>{{ row.title }}</strong><small>{{ row.kind === 'album' ? 'Альбом' : 'Плейлист' }}</small></span>
-        <Icon name="chevronRight" :size="14" />
+        <Icon v-else name="album" :size="56" />
       </router-link>
-    </div>
+    </article>
+    <section v-if="recent.items.length" class="spot-recent">
+      <h2>Недавно слушали</h2>
+      <div class="recent-grid">
+        <router-link v-for="row in recent.items" :key="row.kind + row.id" :to="(row.kind === 'album' ? '/album/' : '/playlists/') + row.id">
+          <img v-if="row.cover" :src="row.cover" alt="" /><Icon v-else :name="row.kind === 'album' ? 'album' : 'queue'" :size="26" />
+          <span><strong>{{ row.title }}</strong><small>{{ row.kind === 'album' ? 'Альбом' : 'Плейлист' }}</small></span>
+        </router-link>
+      </div>
+    </section>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
-import { useRouter } from 'vue-router';
+import { releaseDateLabel } from '@/lib/homeDiscovery';
 import Icon from '@/components/Icon.vue';
 import type { DiscoveryAlbum } from '@/api/types';
 import { artistNames } from '@/lib/format';
@@ -71,33 +82,55 @@ watchEffect(onCleanup => {
   onCleanup(() => clearTimeout(timer));
 });
 const emit = defineEmits<{ play: [album: DiscoveryAlbum] }>();
-const router = useRouter();
+
 const recent = useRecentMusicStore();
 </script>
 <style scoped>
 .home-spotlight { display: grid; gap: 24px; margin-bottom: 22px; }
-@container home-content (min-width: 700px) {
-  .home-spotlight:has(.spot-release):has(.spot-recent) { grid-template-columns: minmax(0, 1.3fr) minmax(220px, 1fr); align-items: center; }
+.spot-release {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(160px, 24cqw, 290px);
+  align-items: center;
+  gap: clamp(16px, 5cqw, 70px);
+  padding: clamp(22px, 3.4cqw, 48px);
+  border-radius: 16px;
+  background: #242327;
+  color: white;
 }
-.spot-release { position: relative; isolation: isolate; overflow: hidden; border-radius: 14px; background: var(--surface-2); }
-.spot-open { position: relative; display: flex; width: 100%; min-height: clamp(196px, 32cqw, 310px); align-items: end; padding: 24px 80px 24px 24px; border: 0; cursor: pointer; background: transparent; color: white; text-align: left; }
-.spot-open img, .spot-open::after { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.spot-open::after { content: ''; background: linear-gradient(0deg, #080809e8, #08080911 95%); }
-.spot-nav { position:absolute; z-index:1; top:12px; right:12px; display:flex; align-items:center; gap:2px; border-radius:20px; background:#111c; color:white; }
-.spot-nav button { display:grid; place-items:center; width:30px; height:30px; border:0; background:transparent; color:inherit; cursor:pointer; border-radius:50%; }
-.spot-nav span { font-size:11px; font-variant-numeric:tabular-nums; }
+.spot-atmosphere { position: absolute; inset: -10%; width: 120%; height: 120%; object-fit: cover; filter: blur(34px); opacity: .67; z-index: -2; }
+.spot-release::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, #101014ce, #10101490 55%, #10101428); z-index: -1; }
+.spot-info { display: flex; flex-direction: column; align-items: flex-start; align-self: stretch; justify-content: space-between; gap: 20px; min-width: 0; }
+.spot-meta, .spot-controls, .spot-nav { display: flex; align-items: center; }
+.spot-meta { flex-wrap: wrap; gap: 10px; font-size: 12px; }
+.spot-meta time { border-inline-start: 1px solid #ffffff50; padding-inline-start: 10px; color: #ffffffbd; }
+.spot-copy h2 { margin: 0; font-size: clamp(32px, 5.6cqw, 78px); line-height: 1.02; letter-spacing: -.055em; font-weight: 700; overflow-wrap: anywhere; }
+.spot-copy a { color: inherit; text-decoration: none; }
+.spot-copy p { margin: 9px 0 0; font-size: clamp(15px, 1.7cqw, 23px); color: #ffffffce; }
+.spot-controls { flex-wrap: wrap; gap: 16px; }
+.spot-play, .spot-nav button { display: inline-flex; align-items: center; justify-content: center; border: 0; cursor: pointer; }
+.spot-play { background: white; color: #121216; border-radius: 999px; gap: 8px; padding: 11px 20px; font: inherit; font-weight: 650; }
+.spot-nav button { background: transparent; color: white; width: 30px; height: 32px; border-radius: 50%; }
+.spot-nav button:hover { background: #ffffff22; }
+.spot-nav span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.spot-art { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 6px; background: #ffffff10; color: white; box-shadow: 0 12px 32px #0005; }
+.spot-art img { width: 100%; height: 100%; object-fit: contain; }
+.spot-recent h2 { margin: 0 0 10px; font-size: 19px; line-height: 1.3; font-weight: 650; }
+.recent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 8px; }
+.recent-grid a { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; padding: 6px; background: var(--surface); border-radius: 8px; color: var(--fg); text-decoration: none; }
+.recent-grid a:hover { background: var(--hover); }
+.recent-grid img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
+.recent-grid strong, .recent-grid small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-grid small { color: var(--fg-dim); }
+@container home-content (max-width: 560px) {
+  .spot-release { grid-template-columns: minmax(0, 1fr) 30%; padding: 18px; }
+  .spot-controls { gap: 4px; }
+  .spot-copy h2 { font-size: 31px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  :global(html:not(.no-motion)) .spot-copy { animation:spot-arrive .28s ease-out; }
+  :global(html:not(.no-motion)) .spot-copy, :global(html:not(.no-motion)) .spot-art img { animation: spot-arrive .24s ease-out; }
 }
-@keyframes spot-arrive { from { opacity:.4; transform:translateY(4px); } }
-.spot-copy { display: grid; gap: 4px; }
-.spot-copy small { font-size: 12px; }
-.spot-copy strong { font-size: clamp(24px, 3.8cqw, 43px); line-height: 1.06; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.spot-play { position: absolute; right: 20px; bottom: 22px; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: white; color: #171719; cursor: pointer; }
-.spot-recent h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; }
-.spot-recent a { display: grid; grid-template-columns: 42px minmax(0, 1fr) 16px; align-items: center; gap: 12px; padding: 6px; border-radius: 7px; color: var(--fg); text-decoration: none; }
-.spot-recent a:hover { background: var(--hover); }
-.spot-recent img { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
-.spot-recent strong, .spot-recent small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spot-recent small { color: var(--fg-dim); }
+@keyframes spot-arrive { from { opacity: .4; transform: translateY(3px); } }
 </style>

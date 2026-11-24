@@ -13,6 +13,7 @@
           <template #lead="{ releases, playAlbum, loadingAlbum }">
             <HomeSpotlight :releases="releases" :loading-album="loadingAlbum" @play="playAlbum" />
           </template>
+          <div :class="phoneLayout ? 'home-shortcuts-phone' : 'home-shortcuts'">
           <button
             v-if="player.current && player.pendingResume"
             class="home-resume"
@@ -41,6 +42,7 @@
               <HomePlaylistMenu :pl="playlist" @play="playPlaylist" @rename="rename" @remove="removePlaylist" />
             </template>
           </HomeQuickLaunch>
+          </div>
         </HomeDiscovery>
 
         <HomeShelf v-if="picks.length" id="home-picks" label="Новое для тебя">
