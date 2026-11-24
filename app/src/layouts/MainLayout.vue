@@ -122,11 +122,28 @@
       :model-value="true"
       show-if-above
       side="left"
-      :width="ui.settings.sidebarWidth"
+      mini-to-overlay
+      :mini="!sidebarOpen"
+      :mini-width="railWidth"
+      :width="railWidth + ui.settings.sidebarWidth"
       :breakpoint="0"
       class="sidebar"
     >
-      <div class="column full-height">
+      <div class="sidebar-shell" @pointerenter="enterSidebar" @pointerleave="leaveSidebar"
+        @focusout="leaveSidebarFocus" @keydown.esc.stop.prevent="closeSidebar(true)">
+        <nav class="sidebar-rail" aria-label="Быстрая навигация">
+          <button ref="sidebarToggle" type="button" class="rail-link rail-toggle" aria-label="Меню Aureon"
+            aria-controls="desktop-navigation" :aria-expanded="sidebarOpen" @click="toggleSidebar">
+            <Icon name="queue" :size="19" />
+          </button>
+          <button v-for="item in nav" :key="item.to" type="button" class="rail-link"
+            :aria-label="item.label" :aria-current="route.path === item.to ? 'page' : undefined"
+            @focus="openOnKeyboard" @click="router.push(item.to)">
+            <Icon :name="item.icon" :size="19" />
+          </button>
+        </nav>
+        <div id="desktop-navigation" :inert="!sidebarOpen" class="sidebar-flyout column full-height"
+          :style="{ width: ui.settings.sidebarWidth + 'px' }">
         <div class="brand"><span>Aureon</span></div>
 
         <div ref="navGroup" class="nav-group nav-group-motion">
@@ -295,6 +312,7 @@
             Пусто
           </div>
         </q-scroll-area>
+        </div>
       </div>
     </q-drawer>
 
@@ -561,6 +579,46 @@ const liquidAvailable = computed(() =>
 const liquidActive=computed(()=>liquidAvailable.value&&!panels.hidden&&!panels.mini);
 const hotkeys = useHotkeysStore();
 
+const railWidth = 56;
+const sidebarOpen = ref(false);
+const sidebarToggle = ref<HTMLButtonElement | null>(null);
+let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+function enterSidebar(event: PointerEvent) {
+  if (event.pointerType === "touch") return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { sidebarOpen.value = true; }, 120);
+}
+
+function leaveSidebar(event: PointerEvent) {
+  clearTimeout(hoverTimer);
+  if (!(event.currentTarget as HTMLElement).querySelector(":focus-visible")) closeSidebar();
+}
+
+function openOnKeyboard(event: FocusEvent) {
+  if ((event.target as HTMLElement).matches(":focus-visible")) sidebarOpen.value = true;
+}
+
+function leaveSidebarFocus(event: FocusEvent) {
+  const shell = event.currentTarget as HTMLElement;
+  if (!shell.contains(event.relatedTarget as Node) && !shell.matches(":hover")) closeSidebar();
+}
+
+function closeSidebar(restoreFocus = false) {
+  clearTimeout(hoverTimer);
+  sidebarOpen.value = false;
+  if (restoreFocus) sidebarToggle.value?.focus();
+}
+
+function toggleSidebar() {
+  clearTimeout(hoverTimer);
+  sidebarOpen.value = !sidebarOpen.value;
+}
+
+watch(() => route.fullPath, () => closeSidebar());
+watch(() => panels.hidden || panels.mini, hidden => { if (hidden) closeSidebar(); });
+onBeforeUnmount(() => clearTimeout(hoverTimer));
+
 const avatarError = ref(false);
 watch(
   () => auth.profile?.avatar_url,
@@ -660,7 +718,7 @@ const lyricsBox = computed(() => {
   if (lyricsClipReady.value && ui.settings.musicVideoBackground) {
     return { top: "0px", bottom: "0px", left: "0px", right: "0px" };
   }
-  return { top: "40px", bottom: "77px", left: `${ui.settings.sidebarWidth}px`, right: rightPanel.value ? "300px" : "0px" };
+  return { top: "40px", bottom: "77px", left: `${railWidth}px`, right: rightPanel.value ? "300px" : "0px" };
 });
 
 const nav = [
