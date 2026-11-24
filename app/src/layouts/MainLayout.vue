@@ -125,28 +125,14 @@
       mini-to-overlay
       :mini="!sidebarOpen"
       :mini-width="railWidth"
-      :width="railWidth + ui.settings.sidebarWidth"
+      :width="ui.settings.sidebarWidth"
       :breakpoint="0"
       class="sidebar"
     >
-      <div class="sidebar-shell" @pointerenter="enterSidebar" @pointerleave="leaveSidebar"
-        @focusout="leaveSidebarFocus" @keydown.esc.stop.prevent="closeSidebar(true)">
-        <nav class="sidebar-rail" aria-label="Быстрая навигация">
-          <button ref="sidebarToggle" type="button" class="rail-link rail-toggle" aria-label="Меню Aureon"
-            aria-controls="desktop-navigation" :aria-expanded="sidebarOpen" @click="toggleSidebar">
-            <Icon name="queue" :size="19" />
-          </button>
-          <button v-for="item in nav" :key="item.to" type="button" class="rail-link"
-            :aria-label="item.label" :aria-current="route.path === item.to ? 'page' : undefined"
-            @focus="openOnKeyboard" @click="router.push(item.to)">
-            <Icon :name="item.icon" :size="19" />
-          </button>
-        </nav>
-        <div id="desktop-navigation" :inert="!sidebarOpen" class="sidebar-flyout column full-height"
-          :style="{ width: ui.settings.sidebarWidth + 'px' }">
-        <div class="brand"><span>Aureon</span></div>
-
-        <div ref="navGroup" class="nav-group nav-group-motion">
+      <div class="sidebar-shell column full-height" :class="{ expanded: sidebarOpen }"
+        @pointerenter="enterSidebar" @pointerleave="leaveSidebar" @focusin="openOnKeyboard"
+        @focusout="leaveSidebarFocus" @keydown.esc.stop.prevent="closeSidebar(true)" @click.capture="handleSidebarTap">
+        <nav ref="navGroup" class="nav-group nav-group-motion" aria-label="Навигация Aureon">
           <motion.div
             v-if="navIndicator"
             :key="navMotionAllowed ? 'moving' : 'still'"
@@ -163,15 +149,17 @@
             type="button"
             class="nav nav-motion-item"
             :class="{ on: route.path === item.to }"
+            :aria-label="item.label"
             :aria-current="route.path === item.to ? 'page' : undefined"
             @click="router.push(item.to)"
           >
             <Icon :name="item.icon" :size="18" />
             <span>{{ item.label }}</span>
           </button>
-          <button type="button" class="nav nav-motion-item" @click="tools.open='library'"><Icon name="library" :size="18"/><span>Локальная музыка</span></button>
-        </div>
+          <button type="button" class="nav nav-motion-item" aria-label="Локальная музыка" @click="tools.open='library'"><Icon name="note" :size="18"/><span>Локальная музыка</span></button>
+        </nav>
 
+        <div v-show="sidebarOpen" class="sidebar-playlists column col">
         <div class="nav-sep" />
 
         <div class="row items-center no-wrap side-head">
@@ -581,7 +569,6 @@ const hotkeys = useHotkeysStore();
 
 const railWidth = 56;
 const sidebarOpen = ref(false);
-const sidebarToggle = ref<HTMLButtonElement | null>(null);
 let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
 function enterSidebar(event: PointerEvent) {
@@ -606,13 +593,14 @@ function leaveSidebarFocus(event: FocusEvent) {
 
 function closeSidebar(restoreFocus = false) {
   clearTimeout(hoverTimer);
+  if (restoreFocus) (navElements.get(route.path) ?? navElements.get("/"))?.focus();
   sidebarOpen.value = false;
-  if (restoreFocus) sidebarToggle.value?.focus();
 }
 
-function toggleSidebar() {
-  clearTimeout(hoverTimer);
-  sidebarOpen.value = !sidebarOpen.value;
+function handleSidebarTap(event: MouseEvent) {
+  if (sidebarOpen.value || !(event instanceof PointerEvent) || event.pointerType !== "touch") return;
+  event.stopPropagation();
+  sidebarOpen.value = true;
 }
 
 watch(() => route.fullPath, () => closeSidebar());

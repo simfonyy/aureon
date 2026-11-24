@@ -245,58 +245,25 @@
 }
 
 .sidebar-shell {
-  display: flex;
-  height: 100%;
-  overflow: hidden;
-}
-
-.sidebar-rail {
-  flex: 0 0 56px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.rail-link {
-  appearance: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  min-height: 38px;
-  border-radius: 12px;
-  color: var(--fg-dim);
-  cursor: pointer;
-
-  &:hover, &[aria-current="page"] {
-    background: var(--surface-2);
-    color: var(--fg);
-  }
-
-  &:focus-visible { outline: 2px solid var(--accent); }
-}
-
-.rail-toggle { margin-bottom: 7px; }
-
-.sidebar-flyout {
-  flex-shrink: 0;
   flex-wrap: nowrap;
-  border-inline-start: 1px solid var(--line);
-  overflow: hidden;
-  background: var(--bg);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  .nav-group { padding-top: 8px; }
+  .nav.nav-motion-item {
+    height: 38px;
+    padding-inline: 9px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .nav-motion-item .ic { flex: 0 0 18px; }
+  .nav-motion-item span { opacity: 0; }
+  &.expanded .nav-motion-item span { opacity: 1; }
 }
+
+.sidebar-playlists { min-height: 100px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar-flyout:not([inert]) { animation: sidebar-appear 150ms ease-out; }
-}
-
-@keyframes sidebar-appear {
-  from { opacity: 0; transform: translateX(-5px); }
-  to { opacity: 1; transform: translateX(0); }
+  .sidebar-shell .nav-motion-item span { transition: opacity 120ms ease; }
 }
