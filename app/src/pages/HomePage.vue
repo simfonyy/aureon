@@ -9,6 +9,7 @@
           </button>
         </header>
 
+        <HomeWaveFeature v-if="!phoneLayout" />
         <HomeDiscovery :featured="phoneLayout" :select-leads="selectLeadReleases" :favorite-artists="favoriteArtists">
           <template #lead="{ releases, playAlbum, loadingAlbum }">
             <HomeSpotlight :releases="releases" :loading-album="loadingAlbum" @play="playAlbum" />
@@ -36,7 +37,7 @@
             </span>
           </button>
 
-          <HomeQuickLaunch :playlists="visiblePlaylists" @open-wave="openWave"
+          <HomeQuickLaunch :show-wave="phoneLayout" :playlists="visiblePlaylists" @open-wave="openWave"
             @open-playlist="openPlaylist">
             <template #playlist-menu="{ playlist }">
               <HomePlaylistMenu :pl="playlist" @play="playPlaylist" @rename="rename" @remove="removePlaylist" />
@@ -159,6 +160,7 @@ import { Notify } from "quasar";
 import { api } from "@/api/client";
 import type { DiscoveryAlbum, Playlist, Track, WheelItem } from "@/api/types";
 import Icon from "@/components/Icon.vue";
+import HomeWaveFeature from "@/components/home/HomeWaveFeature.vue";
 import HomeSpotlight from "@/components/home/HomeSpotlight.vue";
 import HomeQuickLaunch from "@/components/home/HomeQuickLaunch.vue";
 import HomeDiscovery from "@/components/home/HomeDiscovery.vue";

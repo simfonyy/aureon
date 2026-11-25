@@ -50,6 +50,7 @@ export interface InterfaceSettings {
   customText: string;
   radius: number;
   density: Density;
+  homeWavePinned: boolean;
   sidebarWidth: number;
   searchWidth: number;
   pagePadding: number;
@@ -161,6 +162,7 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   customText: "#f5f5f7",
   radius: 12,
   density: "comfortable",
+  homeWavePinned: true,
   sidebarWidth: 236,
   searchWidth: 360,
   pagePadding: 40,

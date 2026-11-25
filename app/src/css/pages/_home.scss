@@ -116,3 +116,5 @@ html.no-motion .home-page { .home-card-play,.home-playlist-listen,.home-cover-op
   .home-resume { width: min(100%, 320px); margin: 0; }
   .home-quick-launch { flex: 1 1 190px; min-width: 0; margin: 0; }
 }
+
+.home-shortcuts:not(:has(> button, > section)) { display: none; }

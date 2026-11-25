@@ -5,6 +5,9 @@
       <p>Размеры применяются ко всему приложению, включая меню и панели.</p>
     </div>
 
+    <SettingToggle v-if="!phoneLayout" label="Моя волна на главной" description="Закрепить личную станцию над новыми релизами."
+      :model-value="ui.settings.homeWavePinned" @update:model-value="ui.set('homeWavePinned', $event)" />
+
     <SettingSlider
       v-for="item in sliders"
       :key="item.key"
@@ -54,6 +57,8 @@
 </template>
 
 <script setup lang="ts">
+import { phoneLayout } from "@/lib/phoneLayout";
+import SettingToggle from "../SettingToggle.vue";
 import SettingSlider from "@/components/settings/SettingSlider.vue";
 import type { CoverStyle, Density } from "@/stores/ui/index";
 import { useUiStore } from "@/stores/ui/index";

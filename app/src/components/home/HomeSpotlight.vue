@@ -92,10 +92,10 @@ const recent = useRecentMusicStore();
   isolation: isolate;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(160px, 24cqw, 290px);
+  grid-template-columns: minmax(0, 1fr) clamp(116px, 15cqw, 190px);
   align-items: center;
   gap: clamp(16px, 5cqw, 70px);
-  padding: clamp(22px, 3.4cqw, 48px);
+  padding: clamp(16px, 2.2cqw, 28px);
   border-radius: 16px;
   background: #242327;
   color: white;
@@ -106,7 +106,7 @@ const recent = useRecentMusicStore();
 .spot-meta, .spot-controls, .spot-nav { display: flex; align-items: center; }
 .spot-meta { flex-wrap: wrap; gap: 10px; font-size: 12px; }
 .spot-meta time { border-inline-start: 1px solid #ffffff50; padding-inline-start: 10px; color: #ffffffbd; }
-.spot-copy h2 { margin: 0; font-size: clamp(32px, 5.6cqw, 78px); line-height: 1.02; letter-spacing: -.055em; font-weight: 700; overflow-wrap: anywhere; }
+.spot-copy h2 { margin: 0; font-size: clamp(27px, 3.5cqw, 48px); line-height: 1.02; letter-spacing: -.055em; font-weight: 700; overflow-wrap: anywhere; }
 .spot-copy a { color: inherit; text-decoration: none; }
 .spot-copy p { margin: 9px 0 0; font-size: clamp(15px, 1.7cqw, 23px); color: #ffffffce; }
 .spot-controls { flex-wrap: wrap; gap: 16px; }

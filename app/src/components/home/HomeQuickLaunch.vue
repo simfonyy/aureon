@@ -1,5 +1,6 @@
 <template>
   <section
+    v-if="showWave || pinnedPlaylists.length"
     class="home-quick-launch"
     :class="{ 'home-quick-still': !motionEnabled }"
     aria-label="Быстрый доступ"
@@ -20,7 +21,7 @@
       @end="endDrag"
     >
       <template #header>
-        <button class="home-quick-tile home-quick-fixed" type="button" @click="openWave">
+        <button v-if="showWave" class="home-quick-tile home-quick-fixed" type="button" @click="openWave">
           <span class="home-quick-art home-quick-wave"><Icon name="wave" :size="21" /></span>
           <span class="home-quick-title">Моя волна</span>
         </button>
@@ -77,7 +78,7 @@ import Icon from "@/components/Icon.vue";
 import { useLibraryStore } from "@/stores/library";
 import { useUiStore } from "@/stores/ui";
 
-const props = defineProps<{ playlists: Playlist[] }>();
+const props = defineProps<{ playlists: Playlist[]; showWave: boolean }>();
 const emit = defineEmits<{
   "open-wave": [];
   "open-playlist": [playlist: Playlist];
