@@ -53,6 +53,7 @@
         >
           {{ opt.label }}
         </button>
+        <ExtraLyricsSources class="lyrics-src-btn" :model-value="pick" :disabled="!player.current" @select="choose" />
       </div>
 
       <div class="lyrics-tools">
@@ -399,6 +400,7 @@
 </template>
 
 <script setup lang="ts">
+import ExtraLyricsSources from "@/components/lyrics/ExtraLyricsSources.vue";
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import type { QScrollArea } from "quasar";
 import { Notify } from 'quasar';
@@ -433,7 +435,7 @@ import { useUiStore } from "@/stores/ui/index";
 
 type Credit = { id: number; name: string; role: string; image: string };
 
-type SourcePick = "auto" | "lrclib" | "genius";
+type SourcePick = "auto" | "lrclib" | "netease" | "kugou" | "qqmusic" | "genius";
 
 const player = usePlayerStore();
 const emit = defineEmits<{ 'clip-ready': [value: boolean] }>();
@@ -739,8 +741,11 @@ const pick = computed<SourcePick>(
 
 const searchingIn = computed(() => {
   if (pick.value === "lrclib") return "LRCLIB";
+  if (pick.value === "kugou") return "KuGou";
+  if (pick.value === "qqmusic") return "QQ Music";
+  if (pick.value === "netease") return "NetEase";
   if (pick.value === "genius") return "Genius";
-  return "LRCLIB, Яндексе и Genius";
+  return "LRCLIB, Яндексе, NetEase, KuGou, QQ Music и Genius";
 });
 
 const originTag = computed(() => {
