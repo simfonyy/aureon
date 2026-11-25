@@ -118,7 +118,7 @@
     </q-header>
 
     <q-drawer
-      v-if="!phoneLayout && !panels.hidden && !panels.mini"
+      v-if="showDesktopDrawers"
       :model-value="true"
       show-if-above
       side="left"
@@ -305,7 +305,7 @@
     </q-drawer>
 
     <q-drawer
-      v-if="!phoneLayout && !panels.hidden && !panels.mini"
+      v-if="showDesktopDrawers"
       v-model="rightPanel"
       side="right"
       :width="300"
@@ -681,6 +681,11 @@ function freezeLyricsBounds(element: Element) {
 const lyricsVisible = computed(() => !phoneLayout && player.showLyrics && !!player.current);
 const lyricsClipReady = ref(false);
 watch(() => [lyricsVisible.value, player.current?.id] as const, () => { lyricsClipReady.value = false; }, { flush: 'sync' });
+
+const showDesktopDrawers = computed(() => !phoneLayout && !panels.hidden && !panels.mini
+  && !player.fullscreen && !(lyricsVisible.value && (player.lyricsFullscreen
+    || (ui.settings.musicVideoBackground && lyricsClipReady.value))));
+watch(showDesktopDrawers, visible => { if (!visible) closeSidebar(); });
 
 function guardFooterDuringPlayerOverlay() {
   const blocked = ref(false);

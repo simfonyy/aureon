@@ -1,17 +1,8 @@
 <template>
   <section v-if="ui.settings.homeWavePinned" class="wave-feature" aria-labelledby="home-wave-heading">
-    <svg class="wave-feature-art" aria-hidden="true" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice"
-      :class="{ moving: playing && ui.settings.animations }">
-      <defs>
-        <linearGradient id="home-wave-ink" x1="0" x2="1" y1=".8" y2=".2">
-          <stop stop-color="#6a3aba"/><stop offset=".38" stop-color="#c681ff"/>
-          <stop offset=".68" stop-color="#ff97b1"/><stop offset="1" stop-color="#ffd7a2"/>
-        </linearGradient>
-      </defs>
-      <g fill="none" stroke="url(#home-wave-ink)" stroke-width="1.4">
-        <path v-for="(line, i) in strands" :key="i" :d="line" />
-      </g>
-    </svg>
+    <div class="station-mark" aria-hidden="true" :class="{ playing: playing && ui.settings.animations }">
+      <i v-for="(height, index) in [18, 32, 54, 76, 44, 63, 32, 18]" :key="index" :style="{ height: height + '%' }" />
+    </div>
     <div class="wave-feature-copy">
       <h2 id="home-wave-heading">Моя волна</h2>
       <p v-if="active && player.current">{{ player.current.title }} · {{ artistNames(player.current.artists) }}</p>
@@ -47,47 +38,25 @@ function listen() {
   else void player.startWave(station, 'Моя волна');
 }
 
-const strands = Array.from({ length: 48 }, (_, row) => {
-  const phase = row / 47;
-  return Array.from({ length: 121 }, (_, step) => {
-    const x = step * 7 - 20;
-    const y = 137 + 72 * Math.sin(x / 106 + phase * 2.1)
-      + 34 * Math.cos(x / 53 - phase * 1.8) + (phase - .5) * 59;
-    return (step ? 'L' : 'M') + x + ' ' + y.toFixed(1);
-  }).join(' ');
-});
 </script>
 
 <style scoped>
-.wave-feature {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  min-height: clamp(200px, 23cqw, 292px);
-  padding: clamp(22px, 3.4cqw, 46px);
-  margin-bottom: 20px;
-  border-radius: 16px;
-  color: #fff;
-  background: radial-gradient(ellipse at 90% 70%, #462139, transparent 65%), #1c1029;
-}
-.wave-feature-art { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 75%; height: 100%; mask-image: linear-gradient(90deg, transparent, black 31%); }
-.wave-feature-copy { min-width: 0; max-width: 60%; }
-.wave-feature h2 { margin: 0; font-size: clamp(38px, 5.6cqw, 76px); font-weight: 750; letter-spacing: -.055em; line-height: 1.04; }
-.wave-feature p { margin: 9px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f6e6f4; }
-.wave-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 22px; }
-.wave-feature-actions a, .wave-listen { display: inline-flex; align-items: center; gap: 6px; font: inherit; }
-.wave-feature-actions a { color: white; text-decoration: none; }
-.wave-feature-actions a:hover { text-decoration: underline; }
-.wave-listen { padding: 10px 17px; border: 0; border-radius: 24px; background: white; color: #211327; font-weight: 650; cursor: pointer; }
-.wave-listen:disabled { opacity: .65; }
-@container home-content (max-width: 550px) {
-  .wave-feature-copy { max-width: 90%; }
-  .wave-feature-art { width: 62%; opacity: .65; }
-}
+.wave-feature { display: flex; align-items: center; gap: clamp(16px,3cqw,36px); padding: 16px 0 27px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+.station-mark { flex: none; display: flex; align-items: center; justify-content: center; gap: 3%; width: clamp(80px,12cqw,145px); aspect-ratio: 1; padding: 1%; border-radius: 50%; color: #220e34; background: #c5a5ff; }
+.station-mark i { width: 4%; background: currentColor; border-radius: 20px; }
+.wave-feature-copy { min-width: 0; flex: 1; }
+.wave-feature h2 { margin: 0; font-size: clamp(32px,5.4cqw,72px); line-height: 1; font-weight: 750; letter-spacing: -.055em; color: var(--fg); }
+.wave-feature p { margin: 7px 0; color: var(--fg-dim); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.wave-feature-actions { display:flex; align-items:center; flex-wrap:wrap; gap: 12px 18px; margin-top:14px; }
+.wave-feature-actions a,.wave-listen { display:inline-flex; align-items:center; gap:7px; font:inherit; }
+.wave-feature-actions a { color:var(--fg-dim); text-decoration:none; }
+.wave-feature-actions a:hover { color:var(--fg); }
+.wave-listen { padding:8px 16px; border:0; border-radius:24px; color:var(--bg); background:var(--fg); cursor:pointer; font-weight:650; }
+.wave-listen:disabled { opacity:.6; }
 @media (prefers-reduced-motion: no-preference) {
-  .wave-feature-art.moving g { animation: wave-drift 6s ease-in-out infinite alternate; }
+  .station-mark.playing i { animation: station-pulse 1.2s ease-in-out infinite alternate; }
+  .station-mark.playing i:nth-child(3n) { animation-delay: -.7s; }
+  .station-mark.playing i:nth-child(even) { animation-delay: -.35s; }
 }
-@keyframes wave-drift { to { transform: translate(18px, -8px); } }
+@keyframes station-pulse { to { transform: scaleY(.5); } }
 </style>
