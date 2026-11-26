@@ -220,7 +220,14 @@ impl Yandex {
             }
         }
 
+        let similar_artists = result["similarArtists"].as_array().into_iter().flatten()
+            .filter_map(|row| serde_json::from_value::<YArtist>(row.clone()).ok())
+            .map(|raw| map_artist(&raw))
+            .filter(|entry| !entry.id.is_empty() && !entry.name.is_empty() && entry.id != artist_id)
+            .collect();
         Ok(ArtistPageDto {
+            similar_artists,
+            clips: super::clips::artist_clips(result.get("clips")),
             id: artist_id.to_string(),
             name,
             cover_url: img(cover.as_deref(), "400x400"),

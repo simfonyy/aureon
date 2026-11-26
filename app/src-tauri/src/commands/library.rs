@@ -1,12 +1,18 @@
 use tauri::State;
 
 use crate::state::AppState;
-use crate::yandex::{PlaylistDto, PlaylistTrackInput, PlaylistTracksDto, TrackDto, Yandex};
+use crate::yandex::{ArtistDto, PlaylistDto, PlaylistTrackInput, PlaylistTracksDto, TrackDto, Yandex};
 
 #[tauri::command]
 pub async fn get_liked_tracks(state: State<'_, AppState>) -> Result<Vec<TrackDto>, String> {
     let session = state.session()?;
     Yandex::new(&session.token).liked_tracks(session.uid).await
+}
+
+#[tauri::command]
+pub async fn get_liked_artists(state: State<'_, AppState>) -> Result<Vec<ArtistDto>, String> {
+    let session = state.session()?;
+    Yandex::new(&session.token).liked_artists(session.uid).await
 }
 
 #[tauri::command]

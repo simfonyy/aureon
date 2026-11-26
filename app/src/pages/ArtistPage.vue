@@ -91,6 +91,10 @@
                   <span>Волна по артисту</span>
                 </button>
 
+                <button class="btn" type="button" :aria-pressed="pins.has(artist.id)" @click="pins.toggle(artist)">
+                  <Icon :name="pins.has(artist.id) ? 'pinOff' : 'pin'" :size="15" />
+                  {{ pins.has(artist.id) ? 'Открепить' : 'Закрепить' }}
+                </button>
                 <button class="icon-btn" type="button" title="Ещё">
                   <Icon name="more" :size="18" />
                   <q-menu class="menu" anchor="bottom left" self="top left">
@@ -189,6 +193,19 @@
           <p v-if="artist.description" class="artist-about">
             {{ artist.description }}
           </p>
+
+          <section v-if="artist.clips?.length" class="artist-media">
+            <h2 class="h2">Клипы</h2>
+            <div class="artist-clips">
+              <button v-for="clip in artist.clips" :key="clip.id" type="button" @click="clips.openArtistClip(clip)">
+                <span class="artist-clip-frame">
+                  <img v-if="clip.thumbnail_url" :src="clip.thumbnail_url" alt="" loading="lazy" />
+                  <Icon name="play" :size="22" />
+                </span>
+                <strong>{{ clip.title || artist.name }}</strong>
+              </button>
+            </div>
+          </section>
 
           <template v-if="popular.length">
             <div class="section-head">
@@ -318,6 +335,17 @@
             </div>
           </template>
 
+          <section v-if="artist.similar_artists?.length" class="artist-media">
+            <h2 class="h2">Похожие артисты</h2>
+            <div class="artist-neighbors">
+              <router-link v-for="entry in artist.similar_artists" :key="entry.id" :to="'/artist/' + entry.id">
+                <img v-if="entry.cover_url" :src="entry.cover_url" alt="" loading="lazy" />
+                <Icon v-else name="person" :size="28" />
+                <span>{{ entry.name }}</span>
+              </router-link>
+            </div>
+          </section>
+
           <ImageViewer
             v-model:open="viewerOpen"
             :images="coverImages"
@@ -356,6 +384,11 @@ import { recordArtistStats } from "@/lib/artistStats";
 import { ensureAiArtists, isAiArtist } from "@/lib/aiTag";
 import { usePlayerStore } from "@/stores/player/index";
 
+import { useArtistPins } from "@/stores/artistPins";
+import { useMusicClipsStore } from "@/stores/musicClips";
+
+const pins = useArtistPins();
+const clips = useMusicClipsStore();
 const props = defineProps<{ id: string }>();
 const router = useRouter();
 const player = usePlayerStore();
@@ -578,7 +611,8 @@ async function playAlbum(id: string) {
 }
 
 async function load() {
-  const key = `artist.${props.id}`;
+  const id = props.id;
+  const key = `artist.${id}`;
   headerCollapsed.value = false;
   const cached = readCache<ArtistPage>(key);
   artist.value = cached ?? null;
@@ -586,13 +620,14 @@ async function load() {
 
   if (cached) recordArtistStats(cached);
 
-  await swr<ArtistPage>(key, () => api.artist(props.id), {
+  await swr<ArtistPage>(key, () => api.artist(id), {
     onData: (data) => {
+      if (props.id !== id) return;
       artist.value = data;
       recordArtistStats(data);
     },
     onSettled: () => {
-      loading.value = false;
+      if (props.id === id) loading.value = false;
     },
   });
 }
@@ -602,6 +637,16 @@ onMounted(load);
 </script>
 
 <style scoped>
+.artist-media { margin: 28px 0; }
+.artist-media h2 { margin: 0 0 12px; }
+.artist-clips, .artist-neighbors { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 6px; }
+.artist-clips button { flex: 0 0 clamp(170px, 25%, 290px); color: var(--fg); border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; }
+.artist-clip-frame { display: grid; position: relative; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 16/9; background: var(--surface-2); border-radius: 8px; }
+.artist-clip-frame img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.artist-clip-frame .ic { position: relative; filter: drop-shadow(0 1px 4px black); color: white; }
+.artist-clips strong { display: block; margin-top: 8px; }
+.artist-neighbors a { flex: 0 0 100px; display: flex; align-items: center; flex-direction: column; gap: 8px; text-align: center; color: var(--fg); text-decoration: none; }
+.artist-neighbors img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
 .chip.link {
   display: inline-flex;
   align-items: center;

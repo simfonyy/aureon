@@ -160,6 +160,8 @@ pub struct ArtistLinkDto {
 
 #[derive(Serialize)]
 pub struct ArtistPageDto {
+    pub clips: Vec<ClipDto>,
+    pub similar_artists: Vec<ArtistDto>,
     pub id: String,
     pub name: String,
     pub cover_url: Option<String>,

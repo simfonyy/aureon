@@ -62,6 +62,16 @@ impl Yandex {
             .unwrap_or_default())
     }
 
+    pub async fn liked_artists(&self, uid: i64) -> Result<Vec<ArtistDto>, String> {
+        let result = self.get_result(&format!("/users/{uid}/likes/artists?with-timestamps=true")).await?;
+        let rows = result.as_array().ok_or("Не удалось прочитать любимых артистов")?;
+        Ok(rows.iter()
+            .filter_map(|row| serde_json::from_value::<YArtist>(row.get("artist").unwrap_or(row).clone()).ok())
+            .map(|artist| map_artist(&artist))
+            .filter(|artist| !artist.id.is_empty() && !artist.name.is_empty())
+            .collect())
+    }
+
     pub async fn liked_ids(&self, uid: i64) -> Result<Vec<String>, String> {
         let result = self
             .get_result(&format!("/users/{uid}/likes/tracks"))

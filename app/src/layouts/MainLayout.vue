@@ -476,7 +476,7 @@
     <ScreenshotSearchDialog v-if="ocrOpen" v-model="ocrOpen" />
     <LibraryToolsDialog v-if="localLibraryOpen" v-model="localLibraryOpen" />
     <AudioToolsDialog v-if="audioToolsOpen" v-model="audioToolsOpen" />
-    <MusicClipDialog v-if="musicClips.target" />
+    <MusicClipDialog v-if="musicClips.isOpen" />
     <TrackLyricsDialog />
     <AppDialog />
   </q-layout>
@@ -728,7 +728,7 @@ const nav = [
 
 const navGroup = ref<HTMLElement | null>(null);
 const navElements = new Map<string, HTMLElement>();
-const navIndicator = ref<{ top: number; left: number; width: number; height: number } | null>(null);
+const navIndicator = ref<{ top: number; height: number } | null>(null);
 const navMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const navReducedMotion = ref(navMotionPreference.matches);
 const navMotionAllowed = computed(() => ui.settings.animations && !navReducedMotion.value);
@@ -748,8 +748,8 @@ function updateNavIndicator() {
   const itemBounds = active.getBoundingClientRect();
   navIndicator.value = {
     top: itemBounds.top - groupBounds.top,
-    left: itemBounds.left - groupBounds.left,
-    width: itemBounds.width,
+
+
     height: itemBounds.height,
   };
 }
@@ -970,6 +970,7 @@ onBeforeUnmount(() => {
   isolation: isolate;
 }
 .nav-active-pill {
+  inset-inline: 10px;
   position: absolute;
   z-index: 0;
   border-radius: var(--radius);

@@ -79,6 +79,9 @@ function load(): InterfaceSettings {
       localStorage.getItem(STORAGE_KEY) || "{}",
     ) as Partial<InterfaceSettings>;
     const merged = restoreSettings(defaultInterfaceSettings, saved);
+    for (const key of ['waveEdgeColor', 'waveFoldColor', 'waveCoreColor'] as const) {
+      if (!/^#[a-f0-9]{6}$/i.test(merged[key])) merged[key] = defaultInterfaceSettings[key];
+    }
     merged.backgroundMode = restoreBackgroundMode(saved);
     if (merged.theme !== 'custom' && !Object.hasOwn(themePalettes, merged.theme)) merged.theme = defaultInterfaceSettings.theme;
     if (!['css','webgl'].includes(merged.metalRenderer)) merged.metalRenderer='css';

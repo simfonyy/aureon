@@ -51,6 +51,9 @@ export interface InterfaceSettings {
   radius: number;
   density: Density;
   homeWavePinned: boolean;
+  waveEdgeColor: string;
+  waveFoldColor: string;
+  waveCoreColor: string;
   sidebarWidth: number;
   searchWidth: number;
   pagePadding: number;
@@ -163,6 +166,9 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   radius: 12,
   density: "comfortable",
   homeWavePinned: true,
+  waveEdgeColor: '#884cde',
+  waveFoldColor: '#e34491',
+  waveCoreColor: '#ffc674',
   sidebarWidth: 236,
   searchWidth: 360,
   pagePadding: 40,

@@ -4,9 +4,17 @@ import { api } from '@/api/client';
 import { clipsForTrack, musicTrackId } from '@/lib/musicClips';
 
 export const useMusicClipsStore = defineStore('musicClips', {
-  state: () => ({ target: null as Track | null, clips: [] as MusicClip[], loading: false, error: '', request: 0,
+  state: () => ({ target: null as Track | null, artistClip: null as MusicClip | null, clips: [] as MusicClip[], loading: false, error: '', request: 0,
     knownClipIds: {} as Record<string, string[]>, pendingLookups: [] as string[], lookupEpoch: 0 }),
+  getters: {
+    isOpen: state => Boolean(state.target || state.artistClip),
+  },
   actions: {
+    openArtistClip(clip: MusicClip) {
+      this.close();
+      this.artistClip = clip;
+      this.clips = [clip];
+    },
     async lookup(track: Track) {
       const id = musicTrackId(track.id);
       if (!id || this.knownClipIds[id] !== undefined || this.pendingLookups.includes(id)) return;
@@ -23,6 +31,7 @@ export const useMusicClipsStore = defineStore('musicClips', {
     },
     async open(track: Track) {
       if (!musicTrackId(track.id)) return;
+      this.artistClip = null;
       this.target = track;
       this.clips = [];
       await this.load();
@@ -42,7 +51,7 @@ export const useMusicClipsStore = defineStore('musicClips', {
         this.error = cause instanceof Error ? cause.message : 'Не удалось загрузить клипы.';
       } finally { if (request === this.request) this.loading = false; }
     },
-    close() { this.request++; this.target = null; this.clips = []; this.loading = false; this.error = ''; },
+    close() { this.request++; this.artistClip = null; this.target = null; this.clips = []; this.loading = false; this.error = ''; },
     reset() { this.close(); this.lookupEpoch++; this.knownClipIds = {}; this.pendingLookups = []; },
   },
 });

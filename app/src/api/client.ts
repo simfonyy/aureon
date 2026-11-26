@@ -3,6 +3,7 @@ import type {
   AiArtistResult,
   AiTrackResult,
   AlbumPage,
+  Artist,
   ArtistPage,
   FeedbackPayload,
   GeniusArtist,
@@ -101,6 +102,7 @@ export const api = {
 
   likedTracks: () => call<Track[]>("get_liked_tracks"),
 
+  likedArtists: () => call<Artist[]>("get_liked_artists"),
   likedIds: () => call<string[]>("get_liked_ids"),
 
   dislikedIds: () => call<string[]>("get_disliked_ids"),

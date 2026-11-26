@@ -8,6 +8,15 @@
     <SettingToggle v-if="!phoneLayout" label="Моя волна на главной" description="Закрепить личную станцию над новыми релизами."
       :model-value="ui.settings.homeWavePinned" @update:model-value="ui.set('homeWavePinned', $event)" />
 
+    <div v-if="!phoneLayout && ui.settings.homeWavePinned" class="wave-colors">
+      <b>Цвета Моей волны</b>
+      <div class="wave-preview"><WaveArtwork :animated="ui.settings.animations" :playing="false" /></div>
+      <div class="wave-swatches">
+        <ColorField v-for="field in waveColors" :key="field.key" :label="field.label"
+          :value="ui.settings[field.key]" @change="ui.set(field.key, $event)" />
+      </div>
+    </div>
+
     <SettingSlider
       v-for="item in sliders"
       :key="item.key"
@@ -63,6 +72,14 @@ import SettingSlider from "@/components/settings/SettingSlider.vue";
 import type { CoverStyle, Density } from "@/stores/ui/index";
 import { useUiStore } from "@/stores/ui/index";
 
+import WaveArtwork from '@/components/home/WaveArtwork.vue';
+import ColorField from '../ColorField.vue';
+
+const waveColors = [
+  { key: 'waveEdgeColor', label: 'Край' },
+  { key: 'waveFoldColor', label: 'Складки' },
+  { key: 'waveCoreColor', label: 'Центр' },
+] as const;
 const ui = useUiStore();
 
 type SliderKey =
@@ -150,3 +167,9 @@ const coverStyles: Array<{ value: CoverStyle; label: string }> = [
   { value: "rounded", label: "Круглее" },
 ];
 </script>
+
+<style scoped>
+.wave-colors { padding: 16px 0; }
+.wave-preview { position: relative; height: 96px; }
+.wave-swatches { display: flex; gap: 12px; flex-wrap: wrap; }
+</style>

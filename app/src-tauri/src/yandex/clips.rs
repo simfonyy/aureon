@@ -91,6 +91,14 @@ fn text(value: Option<&Value>, limit: usize) -> String {
         .collect()
 }
 
+pub(super) fn artist_clips(rows: Option<&Value>) -> Vec<ClipDto> {
+    let Some(rows) = rows.filter(|value| value.is_array()) else { return Vec::new() };
+    let ids: Vec<_> = rows.as_array().into_iter().flatten()
+        .filter_map(|row| row.get("clipId").and_then(value_id))
+        .take(MAX_IDS).collect();
+    parse_clips(rows, &ids).unwrap_or_default()
+}
+
 fn parse_clips(result: &Value, requested: &[String]) -> Result<Vec<ClipDto>, String> {
     let rows = result.as_array().ok_or("Не удалось прочитать список клипов")?;
     let mut seen = HashSet::new();

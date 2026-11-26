@@ -2,24 +2,49 @@
   <q-page class="scroll-page">
     <q-scroll-area class="scroll-page-area">
       <div class="scroll-page-inner">
-        <div class="row items-center no-wrap" style="gap: 12px">
-          <div class="h1">Коллекция</div>
+        <header class="collection-heading">
+          <h1>Коллекция</h1>
           <div class="col" />
           <button class="btn-solid" type="button" @click="createPlaylist">
             <Icon name="plus" :size="15" />
             <span>Новый плейлист</span>
           </button>
-        </div>
+        </header>
 
-        <div v-if="loading" class="q-mt-xl">
+        <section v-if="pins.artists.length" class="collection-pins">
+          <h2 class="h2">Закреплённые артисты</h2>
+          <div class="collection-artist-list">
+            <router-link v-for="artist in pins.artists" :key="artist.id" :to="'/artist/' + artist.id">
+              <img v-if="artist.cover_url" :src="artist.cover_url" alt="" />
+              <Icon v-else name="person" :size="22" />
+              <span>{{ artist.name }}</span>
+            </router-link>
+          </div>
+        </section>
+
+        <nav class="collection-tabs" aria-label="Разделы коллекции">
+          <button v-for="item in tabs" :key="item" type="button" :aria-pressed="tab === item" @click="tab = item">{{ item }}</button>
+        </nav>
+        <LikedPage v-if="tab === 'Треки'" embedded />
+        <section v-else-if="tab === 'Артисты'" class="collection-artist-list">
+          <q-spinner v-if="artistsLoading" size="22px" />
+          <button v-else-if="artistsError" type="button" class="btn" @click="loadArtists">Обновить список артистов</button>
+          <p v-else-if="!favorites.length" class="dim">Пока нет любимых артистов</p>
+          <router-link v-for="artist in favorites" :key="artist.id" :to="'/artist/' + artist.id">
+            <img v-if="artist.cover_url" :src="artist.cover_url" alt="" loading="lazy" />
+            <Icon v-else name="person" :size="22" />
+            <span>{{ artist.name }}</span>
+          </router-link>
+        </section>
+        <div v-else-if="loading && tab === 'Плейлисты'" class="q-mt-xl">
           <q-spinner size="24px" color="primary" />
         </div>
 
-        <div v-else class="row q-col-gutter-md q-mt-md playlists-grid">
-          <div v-for="pl in ordered" :key="pl.kind" class="col-auto">
+        <div v-else class="collection-shelf">
+          <div v-for="pl in (tab === 'Плейлисты' ? ordered : [])" :key="pl.kind" class="col-auto">
             <div
               class="card"
-              style="width: 168px"
+              
               @click="router.push(`/playlists/${pl.kind}`)"
             >
               <div
@@ -136,13 +161,13 @@
           </div>
 
           <div
-            v-for="al in likedAlbums"
+            v-for="al in (tab === 'Альбомы' ? likedAlbums : [])"
             :key="`album-${al.id}`"
             class="col-auto"
           >
             <div
               class="card"
-              style="width: 168px"
+              
               @click="router.push(`/album/${al.id}`)"
             >
               <div class="cover" style="width: 100%; aspect-ratio: 1">
@@ -191,14 +216,14 @@
           </div>
 
           <div
-            v-if="!playlists.length && !likedAlbums.length"
+            v-if="tab === 'Плейлисты' ? !ordered.length : !likedAlbums.length"
             class="dim t-13 q-pa-md"
           >
-            Плейлистов нет
+            {{ tab === 'Плейлисты' ? "Пока нет плейлистов" : "Пока нет любимых альбомов" }}
           </div>
         </div>
 
-        <template v-if="hiddenOrdered.length">
+        <template v-if="tab === 'Плейлисты' && hiddenOrdered.length">
           <div class="row items-center no-wrap q-mt-xl">
             <div class="h2 col">Скрытые</div>
             <button type="button" class="btn" @click="showHidden = !showHidden">
@@ -214,7 +239,7 @@
               :key="`hidden-${pl.kind}`"
               class="col-auto"
             >
-              <div class="card playlist-hidden-card" style="width: 168px">
+              <div class="card playlist-hidden-card" >
                 <div
                   class="cover card-cover"
                   @click="router.push(`/playlists/${pl.kind}`)"
@@ -283,15 +308,45 @@
 
 <script setup lang="ts">
 import Icon from "@/components/Icon.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api/client";
-import type { Playlist, Track } from "@/api/types";
+import type { Artist, Playlist, Track } from "@/api/types";
 import { plural } from "@/lib/format";
 import { readCache, swr, writeCache } from "@/lib/cache";
 import { askConfirm, askText } from "@/lib/dialogs";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
+
+import LikedPage from "@/pages/LikedPage.vue";
+import { useArtistPins } from "@/stores/artistPins";
+import { useAuthStore } from "@/stores/auth";
+
+const pins = useArtistPins();
+const auth = useAuthStore();
+const tabs = ["Треки", "Альбомы", "Артисты", "Плейлисты"] as const;
+const tab = ref<typeof tabs[number]>("Плейлисты");
+const favorites = ref<Artist[]>([]);
+const artistsLoading = ref(false);
+const artistsError = ref(false);
+let artistsRequest = 0;
+
+async function loadArtists() {
+  const request = ++artistsRequest;
+  favorites.value = [];
+  artistsError.value = false;
+  artistsLoading.value = tab.value === "Артисты" && Boolean(auth.profile);
+  if (!artistsLoading.value) return;
+  try {
+    const rows = await api.likedArtists();
+    if (request === artistsRequest) favorites.value = rows;
+  } catch {
+    if (request === artistsRequest) artistsError.value = true;
+  } finally {
+    if (request === artistsRequest) artistsLoading.value = false;
+  }
+}
+watch([tab, () => auth.profile?.uid], loadArtists);
 
 const router = useRouter();
 const library = useLibraryStore();
@@ -408,6 +463,21 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.collection-heading { display:flex; align-items:center; gap:12px; padding:16px 0; }
+.collection-heading h1 { margin:0; font-size:clamp(34px,5vw,62px); line-height:1.05; letter-spacing:-.05em; }
+.collection-tabs { display:flex; flex-wrap:wrap; gap:4px 22px; margin:20px 0; border-bottom:1px solid var(--line); }
+.collection-tabs button { padding:10px 0; border:0; border-bottom:2px solid transparent; background:transparent; font:inherit; color:var(--fg-dim); cursor:pointer; }
+.collection-tabs button[aria-pressed="true"] { color:var(--fg); border-color:var(--accent); }
+.collection-shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr)); gap:24px 16px; }
+.collection-shelf > div { min-width:0; }
+.collection-shelf .card { width:100%; }
+.playlist-hidden-card { width:168px; }
+.collection-pins { margin-top: 24px; }
+.collection-pins h2 { margin: 0 0 10px; }
+.collection-artist-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.collection-artist-list a { display: flex; gap: 10px; align-items: center; padding: 6px 14px 6px 6px; background: var(--surface); border-radius: 24px; color: var(--fg); text-decoration: none; }
+.collection-artist-list img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+
 .playlist-hidden-card {
   opacity: 0.66;
   transition: opacity 0.15s ease;

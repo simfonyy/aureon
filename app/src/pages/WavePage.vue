@@ -2,76 +2,6 @@
   <q-page class="wave-page">
     <div class="wave-scroll">
       <div class="wave-content">
-        <header class="wave-hero">
-          <div class="wave-hero-art">
-            <img
-              v-if="coverUrl"
-              :src="coverUrl"
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
-            <Icon v-else name="wave" :size="26" class="faint" />
-            <TrackMenu
-              v-if="player.current"
-              :context-menu="true"
-              :track="player.current"
-            />
-          </div>
-
-          <div class="wave-hero-body">
-            <span class="wave-hero-eyebrow">{{ stationTitle }}</span>
-            <h1>{{ hasCurrent ? currentTitle : "Моя волна" }}</h1>
-            <p v-if="hasCurrent" class="wave-hero-sub">
-              <ArtistsLine
-                :artists="player.current?.artists ?? []"
-                :limit="3"
-              />
-            </p>
-            <p v-else class="wave-hero-sub">{{ heroSubtitle }}</p>
-
-            <div class="wave-hero-row">
-              <button type="button" class="wave-play" @click="onPrimary">
-                <q-spinner v-if="player.loading" size="15px" />
-                <Icon v-else :name="primaryIcon" :size="16" />
-                <span>{{ primaryLabel }}</span>
-              </button>
-
-              <template v-if="hasCurrent">
-                <button
-                  type="button"
-                  class="wave-ic"
-                  title="Нравится"
-                  @click="player.like()"
-                >
-                  <Icon name="heart" :size="16" />
-                </button>
-                <button
-                  type="button"
-                  class="wave-ic"
-                  title="Не нравится"
-                  @click="player.dislike()"
-                >
-                  <Icon name="heartOff" :size="16" />
-                </button>
-                <button
-                  type="button"
-                  class="wave-ic"
-                  title="Следующий"
-                  @click="player.next(false)"
-                >
-                  <Icon name="next" :size="16" />
-                </button>
-              </template>
-            </div>
-          </div>
-        </header>
-
-        <p v-if="errorText" class="wave-notice">
-          {{ errorText }}
-          <button type="button" @click="refresh">Обновить</button>
-        </p>
-
         <div class="wave-stations">
           <button
             v-show="canScrollLeft"
@@ -117,71 +47,137 @@
             <Icon name="chevronRight" :size="15" />
           </button>
         </div>
+        <div class="wave-deck">
+          <div class="wave-playing">
+            <header class="wave-hero">
+              <div class="wave-hero-art">
+                <img
+                  v-if="coverUrl"
+                  :src="coverUrl"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+                <Icon v-else name="wave" :size="26" class="faint" />
+                <TrackMenu
+                  v-if="hasCurrent && player.current"
+                  :context-menu="true"
+                  :track="player.current"
+                />
+              </div>
 
-        <section v-if="settingsGroups.length" class="wave-settings">
-          <div
-            v-for="group in settingsGroups"
-            :key="group.key"
-            class="wave-settings-row"
-          >
-            <span class="wave-settings-label">{{ group.label }}</span>
-            <div class="settings-choice">
-              <button
-                v-for="option in group.options"
-                :key="option.value"
-                type="button"
-                :class="{ on: group.current === option.value }"
-                :aria-pressed="group.current === option.value"
-                :disabled="applying || player.loading"
-                @click="applySetting(group.key, option.value)"
+              <div class="wave-hero-body">
+                <h1>{{ hasCurrent ? currentTitle : "Моя волна" }}</h1>
+                <p v-if="hasCurrent" class="wave-hero-sub">
+                  <ArtistsLine
+                    :artists="player.current?.artists ?? []"
+                    :limit="3"
+                  />
+                </p>
+                <p v-else class="wave-hero-sub">Выбери станцию или нажми «Запустить»</p>
+
+                <div class="wave-hero-row">
+                  <button type="button" class="wave-play" :disabled="player.loading || applying" @click="onPrimary">
+                    <q-spinner v-if="player.loading" size="15px" />
+                    <Icon v-else :name="primaryIcon" :size="16" />
+                    <span>{{ primaryLabel }}</span>
+                  </button>
+
+                  <template v-if="hasCurrent">
+                    <button
+                      type="button"
+                      class="wave-ic"
+                      title="Нравится"
+                      @click="player.like()"
+                    >
+                      <Icon name="heart" :size="16" />
+                    </button>
+                    <button
+                      type="button"
+                      class="wave-ic"
+                      title="Не нравится"
+                      @click="player.dislike()"
+                    >
+                      <Icon name="heartOff" :size="16" />
+                    </button>
+                    <button
+                      type="button"
+                      class="wave-ic"
+                      title="Следующий"
+                      @click="player.next(false)"
+                    >
+                      <Icon name="next" :size="16" />
+                    </button>
+                  </template>
+                </div>
+              </div>
+            </header>
+
+            <section v-if="settingsGroups.length" class="wave-settings">
+              <button type="button" class="wave-disclosure" aria-controls="wave-filter-options" :aria-expanded="filtersOpen" @click="toggleFilters"><Icon name="filter" :size="15" /><span>{{ settingsSummary || 'Настроить волну' }}</span><Icon name="chevronDown" :size="14" /></button>
+              <div id="wave-filter-options" ref="filtersPanel" class="wave-reveal" :class="{ expanded: filtersOpen }" :inert="!filtersOpen"><div class="wave-reveal-inner">
+              <div
+                v-for="group in settingsGroups"
+                :key="group.key"
+                class="wave-settings-row"
               >
-                {{ option.name }}
-              </button>
-            </div>
-          </div>
-        </section>
+                <span class="wave-settings-label">{{ group.label }}</span>
+                <div class="settings-choice">
+                  <button
+                    v-for="option in group.options"
+                    :key="option.value"
+                    type="button"
+                    :class="{ on: group.current === option.value }"
+                    :aria-pressed="group.current === option.value"
+                    :disabled="applying || player.loading"
+                    @click="applySetting(group.key, option.value)"
+                  >
+                    {{ option.name }}
+                  </button>
+                </div>
+              </div>
+              </div></div>
+            </section>
 
-        <section v-if="queueWindow.length" class="wave-list">
-          <h3>Очередь</h3>
-          <div
-            v-for="item in queueWindow"
-            :key="`${item.track.id}-${item.index}`"
-            class="wave-item"
-            :class="{
-              'is-current': item.index === player.index,
-              'is-played': item.index < player.index,
-            }"
-            @click="jumpTo(item.index)"
-          >
-            <span class="wave-item-art">
-              <img
-                v-if="item.track.cover_url"
-                :src="item.track.cover_url"
-                alt=""
-                loading="lazy"
-                decoding="async"
-              />
-              <Icon v-else name="note" :size="14" class="faint" />
-            </span>
-            <span class="wave-item-copy">
-              <span class="wave-item-title">{{ item.track.title }}</span>
-              <span class="wave-item-sub">
-                <ArtistsLine :artists="item.track.artists" :limit="2" />
+          </div>
+          <section class="wave-list">
+            <h3><button type="button" class="wave-disclosure" aria-controls="wave-upcoming" :aria-expanded="queueOpen" @click="queueOpen = !queueOpen"><span>Дальше в волне</span><Icon name="chevronDown" :size="14" /></button></h3>
+            <div id="wave-upcoming" class="wave-reveal" :class="{ expanded: queueOpen }" :inert="!queueOpen"><div class="wave-reveal-inner">
+            <p v-if="!queueWindow.length" class="wave-empty">{{ hasCurrent ? "Ждём следующую подборку" : "Здесь появятся следующие треки станции" }}</p>
+            <div
+              v-for="item in queueWindow"
+              :key="`${item.track.id}-${item.index}`"
+              class="wave-item"
+              @click="jumpTo(item.index)"
+            >
+              <span class="wave-item-art">
+                <img
+                  v-if="item.track.cover_url"
+                  :src="item.track.cover_url"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+                <Icon v-else name="note" :size="14" class="faint" />
               </span>
-            </span>
-            <Icon
-              v-if="item.index === player.index"
-              :name="player.isPlaying ? 'pause' : 'play'"
-              :size="13"
-              class="wave-item-state"
-            />
-            <TrackMenu :context-menu="true" :track="item.track" />
-          </div>
-        </section>
+              <span class="wave-item-copy">
+                <button type="button" class="wave-item-title" @click.stop="jumpTo(item.index)">{{ item.track.title }}</button>
+                <span class="wave-item-sub">
+                  <ArtistsLine :artists="item.track.artists" :limit="2" />
+                </span>
+              </span>
+              <TrackMenu :context-menu="true" :track="item.track" />
+            </div>
+            </div></div>
+          </section>
 
-        <p v-else-if="!hasCurrent" class="wave-empty">
-          Запусти волну - подберём музыку под твоё настроение.
+        </div>
+        <p v-if="errorText" class="wave-notice">
+          {{ errorText }}
+          <button type="button" @click="refresh">Обновить</button>
         </p>
+
+
       </div>
     </div>
   </q-page>
@@ -198,7 +194,7 @@ import {
 } from "vue";
 import { api } from "@/api/client";
 import { Notify } from "quasar";
-import type { StationInfo, Track, WheelItem } from "@/api/types";
+import type { StationInfo, WheelItem } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
@@ -228,6 +224,20 @@ const FALLBACK_STATIONS: WheelItem[] = [
   station("activity:all", "Под занятие"),
 ];
 
+const filtersOpen = ref(false);
+const filtersPanel = ref<HTMLElement>();
+async function toggleFilters() {
+  filtersOpen.value = !filtersOpen.value;
+  if (!filtersOpen.value) return;
+  await nextTick();
+  const panel = filtersPanel.value;
+  if (!panel) return;
+  await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
+  if (filtersOpen.value && panel.isConnected) {
+    panel.scrollIntoView({ block: 'nearest', behavior: document.documentElement.classList.contains('no-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+}
+const queueOpen = ref(true);
 const player = usePlayerStore();
 
 const items = ref<WheelItem[]>([]);
@@ -268,7 +278,11 @@ const settingsGroups = computed(() => {
   return groups.filter((group) => group.options.length > 1);
 });
 
-const activeStation = computed(() => player.stationId ?? DEFAULT_STATION);
+const settingsSummary = computed(() => settingsGroups.value
+  .map(group => group.options.find(option => option.value === group.current)?.name)
+  .filter(Boolean).join(" · "));
+
+const activeStation = computed(() => player.isWave ? player.stationId ?? DEFAULT_STATION : DEFAULT_STATION);
 let settingsRequest = 0;
 
 watch(activeStation, async (station) => {
@@ -307,7 +321,7 @@ async function applySetting(key: SettingKey, value: string) {
       (settings.language !== null && saved.language !== settings.language) ||
       (settings.diversity !== null && saved.diversity !== settings.diversity)
     ) throw new Error();
-    await player.startWave(current.id, player.stationName || undefined, saved.filters);
+    await player.startWave(current.id, player.isWave ? player.stationName || undefined : undefined, saved.filters);
   } catch {
     if (request === settingsRequest) Notify.create({ message: "Не удалось применить настройки волны" });
   } finally {
@@ -323,18 +337,12 @@ const stations = computed(() => {
     : [FALLBACK_STATIONS[0] as WheelItem, ...list];
 });
 
-const hasCurrent = computed(() => Boolean(player.current));
-const stationTitle = computed(() => player.stationName || "Моя волна");
+const hasCurrent = computed(() => player.waveActive);
 const errorText = computed(() => player.waveError || loadError.value);
 
 const currentTitle = computed(() => player.current?.title ?? "");
-const coverUrl = computed(() => player.current?.cover_url ?? null);
+const coverUrl = computed(() => hasCurrent.value ? player.current?.cover_url : null);
 
-const heroSubtitle = computed(() =>
-  hasCurrent.value
-    ? "Бесконечный поток, который подстраивается под тебя"
-    : "Выбери станцию или просто нажми «Запустить»",
-);
 
 const primaryIcon = computed(() =>
   hasCurrent.value && player.isPlaying ? "pause" : "play",
@@ -346,16 +354,9 @@ const primaryLabel = computed(() => {
 });
 
 const queueWindow = computed(() => {
-  const queue = player.queue ?? [];
-  const idx = player.index;
-  const start = Math.max(0, idx - 10);
-  const end = Math.min(queue.length, idx + 13);
-  const out: Array<{ track: Track; index: number }> = [];
-  for (let i = start; i < end; i++) {
-    const track = queue[i];
-    if (track) out.push({ track, index: i });
-  }
-  return out;
+  if (!hasCurrent.value) return [];
+  const start = player.index + 1;
+  return player.queue.slice(start, start + 5).map((track, offset) => ({ track, index: start + offset }));
 });
 
 function stationIdOf(item: WheelItem | undefined): string {
@@ -364,11 +365,11 @@ function stationIdOf(item: WheelItem | undefined): string {
 }
 
 function isActiveStation(item: WheelItem): boolean {
-  return stationIdOf(item) === (player.stationId ?? DEFAULT_STATION);
+  return stationIdOf(item) === activeStation.value;
 }
 
 function onPrimary() {
-  if (!hasCurrent.value) void player.startWave();
+  if (!hasCurrent.value) void player.startWave(activeStation.value);
   else player.toggle();
 }
 

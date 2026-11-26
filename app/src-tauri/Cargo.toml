@@ -40,7 +40,7 @@ tempfile = "3"
 custom-protocol = ["tauri/custom-protocol"]
 
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2.4.5"
 rfd = "=0.15.4"

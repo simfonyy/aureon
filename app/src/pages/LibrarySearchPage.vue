@@ -2,7 +2,7 @@
   <div class="libsearch-page">
     <div class="page-head libsearch-head">
       <div>
-        <div class="h1">Поиск по библиотеке</div>
+        <h1>Библиотека</h1>
         <p class="faint t-13 libsearch-sub">
           {{ index.length }} уникальных треков из
           {{ sources.length }} источников
@@ -15,13 +15,15 @@
     </div>
 
     <div class="libsearch-controls">
-      <input
+      <div class="library-query"><Icon name="search" :size="20" /><input
         v-model="query"
         class="field libsearch-input"
-        placeholder="Название, исполнитель или альбом…"
+        aria-label="Поиск по библиотеке" placeholder="Найти трек, исполнителя или альбом"
       />
 
-      <div class="libsearch-filters">
+      <button type="button" class="btn" aria-controls="library-filters" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><Icon name="filter" :size="15" /> Фильтры</button></div>
+      <div id="library-filters" class="filter-reveal" :class="{ open: filtersOpen }" :inert="!filtersOpen">
+        <div class="filter-clip"><div class="libsearch-filters">
         <select v-model="source" class="field libsearch-select">
           <option value="">Все источники</option>
           <option v-for="s in sources" :key="s" :value="s">{{ s }}</option>
@@ -61,6 +63,7 @@
           Только любимые
         </button>
         <button class="btn" @click="resetFilters">Сбросить</button>
+        </div></div>
       </div>
     </div>
 
@@ -159,6 +162,7 @@ const library = useLibraryStore();
 const player = usePlayerStore();
 const router = useRouter();
 
+const filtersOpen = ref(false);
 const index = ref<Entry[]>([]);
 const loading = ref(false);
 const done = ref(0);
@@ -366,3 +370,17 @@ onMounted(() => {
   void reload(false);
 });
 </script>
+
+<style scoped>
+.filter-reveal { display:grid; grid-template-rows:0fr; opacity:0; transform:translateY(-5px); }
+.filter-reveal.open { grid-template-rows:1fr; opacity:1; transform:none; }
+.filter-clip { min-height:0; overflow:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .filter-reveal { transition:grid-template-rows 200ms ease-out, opacity 160ms ease-out, transform 200ms ease-out; }
+}
+.libsearch-head h1 { margin:0; font-size:clamp(34px,5vw,62px); line-height:1.1; letter-spacing:-.05em; }
+.library-query { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.library-query:focus-within { border-color:var(--accent); }
+.library-query .libsearch-input { flex:1; min-width:0; border:0; background:transparent; }
+.libsearch-row { border-bottom:1px solid var(--line); }
+</style>

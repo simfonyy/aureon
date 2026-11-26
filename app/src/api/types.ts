@@ -193,6 +193,8 @@ export interface ArtistLink {
 }
 
 export interface ArtistPage {
+  clips?: MusicClip[];
+  similar_artists?: Artist[];
   id: string;
   name: string;
   cover_url: string | null;

@@ -137,6 +137,7 @@ pub fn run() {
             commands::wave_feedback,
             commands::search_tracks,
             commands::get_liked_tracks,
+            commands::get_liked_artists,
             commands::get_liked_ids,
             commands::get_disliked_ids,
             commands::set_like,

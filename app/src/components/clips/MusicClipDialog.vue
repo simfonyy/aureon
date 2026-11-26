@@ -1,8 +1,8 @@
 <template>
-  <q-dialog :model-value="Boolean(clips.target)" @update:model-value="value => { if (!value) clips.close(); }">
+  <q-dialog :model-value="clips.isOpen" @show="playArtistClip" @update:model-value="value => { if (!value) clips.close(); }">
     <div class="music-clips" role="dialog" aria-labelledby="music-clips-title">
       <header>
-        <div><h2 id="music-clips-title">Клипы</h2><p>{{ clips.target?.title }}<span v-if="clips.target"> · {{ artistNames(clips.target.artists) }}</span></p></div>
+        <div><h2 id="music-clips-title">{{ clips.artistClip?.title || "Клипы" }}</h2><p v-if="clips.target">{{ clips.target?.title }}<span v-if="clips.target"> · {{ artistNames(clips.target.artists) }}</span></p></div>
         <button type="button" class="icon-btn round" aria-label="Закрыть клипы" @click="clips.close()"><Icon name="close" :size="20" /></button>
       </header>
       <div v-if="clips.loading" class="clips-state" role="status"><q-spinner size="24px" /><p>Загружаем клипы…</p></div>
@@ -13,9 +13,10 @@
           <video v-show="!previewError" :key="selected.id" ref="video" :poster="selected.thumbnail_url || undefined" controls playsinline preload="metadata" @playing="previewStarted" @error="previewFailed" />
           <div class="clip-preview-caption"><strong>{{ selected.title }}</strong><span v-if="previewMode">Превью</span><span v-if="connecting" role="status">Загружаем видео…</span></div>
           <p v-if="previewError" class="clip-preview-error" role="alert">{{ previewError }}</p>
+          <button v-if="previewError && clips.artistClip" type="button" class="btn" @click="select(selected)">Повторить</button>
           <button v-if="previewError && !previewMode && selected.preview_url" type="button" class="btn" @click="select(selected, true)">Посмотреть превью</button>
         </section>
-        <div class="clip-list">
+        <div v-if="!clips.artistClip" class="clip-list">
           <article v-for="clip in clips.clips" :key="clip.id" class="clip-row">
             <button type="button" class="clip-thumb" :aria-label="`Смотреть: ${clip.title}`" @click="select(clip)">
               <img v-if="clip.thumbnail_url" :src="clip.thumbnail_url" alt="" loading="lazy" />
@@ -26,7 +27,7 @@
             <button type="button" class="btn" :disabled="connecting && selected?.id === clip.id" @click="select(clip)">Смотреть</button>
           </article>
         </div>
-        <footer><button v-if="externalUrl" type="button" class="btn" @click="openFullClip">Открыть трек в Яндекс Музыке <span aria-hidden="true">↗</span></button></footer>
+        <footer v-if="externalUrl"><button type="button" class="btn" @click="openFullClip">Открыть трек в Яндекс Музыке <span aria-hidden="true">↗</span></button></footer>
         <p v-if="externalError" role="alert" class="clip-preview-error">{{ externalError }}</p>
       </template>
     </div>
@@ -53,11 +54,14 @@ function stopPreview() {
   if (!element?.getAttribute('src')) return;
   element.pause(); element.removeAttribute('src'); element.load();
 }
+function playArtistClip() {
+  if (clips.artistClip) void select(clips.artistClip);
+}
 async function select(clip: MusicClip, preview = false) {
   if (preview && !clip.preview_url) return;
   const request = ++generation;
   stopPreview(); selected.value = clip; previewError.value = ''; previewMode.value = preview; connecting.value = true;
-  const current = () => request === generation && Boolean(clips.target);
+  const current = () => request === generation && clips.isOpen;
   try {
     const stream = preview ? { clip_id: clip.id, url: clip.preview_url!, kind: 'mp4' as const } : await api.clipStream(clip.id);
     if (!current()) return;
