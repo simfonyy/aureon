@@ -22,9 +22,9 @@
     align-items: center;
     gap: clamp(22px, 3.5cqw, 44px);
     padding: clamp(22px, 3cqw, 38px);
-    border: 1px solid var(--line);
-    border-radius: calc(var(--radius) + 8px);
-    background: linear-gradient(115deg, color-mix(in srgb, var(--cover-muted, var(--surface)) 18%, var(--surface)), var(--surface) 85%);
+    border: 0;
+    border-radius: 0;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--cover-muted, var(--surface)) 18%, var(--surface)), transparent 85%);
   }
 
   .album-hero-tint {
@@ -47,7 +47,7 @@
   }
 
   .album-cover {
-    width: clamp(166px, 24cqw, 264px);
+    width: clamp(166px, 27cqw, 296px);
     height: auto;
     aspect-ratio: 1;
     border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
@@ -81,8 +81,8 @@
 
   .album-artists {
     min-width: 0;
-    color: var(--fg);
-    font-size: calc(14px * var(--text-scale, 1));
+    color: var(--accent);
+    font-size: calc(18px * var(--text-scale, 1));
     font-weight: 550;
     line-height: 1.5;
     overflow-wrap: anywhere;

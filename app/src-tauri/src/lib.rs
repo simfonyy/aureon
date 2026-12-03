@@ -20,6 +20,7 @@ mod lyrics_fx;
 mod mini;
 mod oauth;
 mod presence;
+mod profile;
 mod proxy;
 mod state;
 mod together;
@@ -34,10 +35,24 @@ use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let context = {
+        let mut context = context;
+        if let Err(error) = profile::set_taskbar_identity(&context.config().identifier) {
+            eprintln!("Could not identify Aureon to the Windows taskbar: {error}");
+        }
+        if let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label == "main") {
+            main.create = false;
+        }
+        context
+    };
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            #[cfg(windows)]
+            mini::clear_attachment(app);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.unminimize();
@@ -58,6 +73,8 @@ pub fn run() {
         .manage(together::TogetherState::default())
         .manage(together::relay::RelayState::default())
         .setup(|_app| {
+            #[cfg(windows)]
+            profile::open_main(_app)?;
             #[cfg(desktop)]
             {
                 let app = _app;
@@ -85,6 +102,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|_window, _event| {
+            #[cfg(windows)]
+            mini::resize_outline(_window, _event);
             #[cfg(desktop)]
             let (window, event) = (_window, _event);
             #[cfg(desktop)]
@@ -130,6 +149,7 @@ pub fn run() {
             oauth::oauth_cancel,
             commands::get_wave,
             commands::get_wheel,
+            commands::get_pinned_waves,
             commands::get_artist,
             commands::get_artist_tracks,
             commands::get_album,
@@ -210,6 +230,8 @@ pub fn run() {
             #[cfg(desktop)]
             mini::enter_mini_player,
             #[cfg(desktop)]
+            mini::pin_mini_player,
+            #[cfg(desktop)]
             mini::resize_mini_player,
             #[cfg(desktop)]
             mini::dock_mini_player,
@@ -239,6 +261,6 @@ pub fn run() {
             files::read_text_file,
             files::open_external,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Aureon");
 }

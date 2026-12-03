@@ -175,6 +175,8 @@
 }
 
 .mini-restore-preview { visibility: hidden; }
+.mini-top .mini-pin { margin-inline-end: -7px; }
+.mini-lyric { font-size: calc(11.5px * var(--text-scale, 1)); line-height: 1.25; color: var(--fg); }
 
 .mini-btn:active {
   transform: scale(0.88);

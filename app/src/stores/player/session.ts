@@ -15,6 +15,8 @@ export interface PlayerSession {
   progress: number;
   isWave: boolean;
   stationId: string | null;
+  stationSeeds?: string[];
+  stationFilters?: string[];
   stationName: string | null;
   waveBatchId: string | null;
   savedAt: number;
@@ -52,6 +54,8 @@ export function loadSession(): PlayerSession | null {
       progress: typeof data.progress === "number" ? data.progress : 0,
       isWave: Boolean(data.isWave),
       stationId: data.stationId ?? null,
+      stationSeeds: Array.isArray(data.stationSeeds) ? data.stationSeeds.filter(seed => typeof seed === "string") : [],
+      stationFilters: Array.isArray(data.stationFilters) ? data.stationFilters.filter(seed => typeof seed === "string") : undefined,
       stationName: data.stationName ?? null,
       waveBatchId: data.waveBatchId ?? null,
       savedAt: typeof data.savedAt === "number" ? data.savedAt : 0,

@@ -6,11 +6,14 @@
     :data-fx-events="fx.events.length"
     :class="{ 'lyrics-fs': player.lyricsFullscreen, glow: s.glow, 'has-queue': showQueue, 'lyrics-still': !motionAllowed, 'has-video-background': clipReady, 'clip-subtitles': clipReady && synced && !searchText && !clipBrowsing }"
     :style="visualStyle"
+    :data-clip-position="ui.settings.clipLyricsPosition"
+    :data-clip-font="ui.settings.clipLyricsFont"
+    :data-perspective="ui.settings.lyricsPerspective || undefined"
   >
     <LyricsBackdrop :cover="coverUrl" :mode="s.backdrop" :blur="s.backgroundBlur" :opacity="s.backgroundOpacity" :motion="motionAllowed" />
     <MusicClipBackdrop class="lyrics-clip-backdrop" :track="player.current" :enabled="ui.settings.musicVideoBackground" :blur-px="ui.settings.musicVideoBlur" :active="player.showLyrics && !player.fullscreen && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipBackgroundReady" @loading="clipAligning = $event" @error="clipError" />
 
-    <header class="lyrics-navigation" @mousedown.self="startWindowDrag">
+    <header class="lyrics-navigation" :class="{ 'tools-below': !ui.settings.lyricsToolsInline }" @mousedown.self="startWindowDrag">
       <nav class="lyrics-tabs" aria-label="Разделы плеера">
         <button type="button" @click="player.closeLyrics()">Главная</button>
         <button type="button" class="active" aria-current="page">Текст</button>
@@ -18,10 +21,7 @@
       </nav>
       <label class="lyrics-search"><Icon name="search" :size="16" /><input v-model="searchText" type="search" placeholder="Найти в тексте…" aria-label="Найти в тексте" @keydown.enter.prevent="findNext" /><span v-if="searchText" aria-live="polite">{{ searchMatches.length ? `${searchMatchIndex + 1}/${searchMatches.length}` : '0' }}</span></label>
       <WindowControls v-if="player.lyricsFullscreen || clipReady" :exit-fullscreen="nativeFullscreen ? exitFullscreen : undefined" />
-    </header>
-
-    <div class="lyrics-toolbar">
-      <div class="lyrics-track">
+      <div v-if="!artworkVisible" class="lyrics-track">
         <div class="cover lyrics-mini-cover">
           <img
             v-if="coverUrl"
@@ -41,13 +41,14 @@
         </div>
       </div>
 
-      <div class="lyrics-src">
+      <div v-if="ui.settings.lyricsShowSourcePicker && !clipReady" class="lyrics-src" role="group" aria-label="Источник текста">
         <button
           v-for="opt in sources"
           :key="opt.id"
           type="button"
           class="lyrics-src-btn"
           :class="{ on: pick === opt.id }"
+          :aria-pressed="pick === opt.id"
           :disabled="!player.current"
           @click="choose(opt.id)"
         >
@@ -57,21 +58,23 @@
       </div>
 
       <div class="lyrics-tools">
-        <ClipBackgroundControl v-if="player.current" :track="player.current" :active="player.showLyrics && !player.fullscreen" />
-        <span v-if="clipAligning" class="clip-alignment-status" role="status"><q-spinner size="12px" />Загрузка клипа…</span>
-        <div
-          class="icon-btn round"
-          data-no-drag
-          @click="player.loadLyrics(true)"
-        >
+        <template v-for="tool in ui.settings.lyricsToolOrder" :key="tool">
+        <template v-if="tool === 'clip'">
+          <ClipBackgroundControl v-if="player.current" :track="player.current" :active="player.showLyrics && !player.fullscreen" />
+          <span v-if="clipAligning" class="clip-alignment-status" role="status"><q-spinner size="12px" />Загрузка клипа…</span>
+        </template>
+        <button v-else-if="tool === 'refresh'" type="button" class="icon-btn round" data-no-drag
+          aria-label="Загрузить текст заново" @click="player.loadLyrics(true)">
           <Icon name="repeat" :size="16" />
           <q-tooltip>Загрузить текст заново</q-tooltip>
-        </div>
-        <div v-if="player.current" class="icon-btn round" data-no-drag>
+        </button>
+        <button v-else-if="tool === 'menu' && player.current" type="button" class="icon-btn round" data-no-drag aria-label="Меню трека">
           <Icon name="more" :size="18" />
           <TrackMenu :track="player.current" />
-        </div>
-        <div
+        </button>
+        <button
+          v-else-if="tool === 'settings'" type="button" aria-label="Вид текста" :aria-expanded="showSettings"
+          :aria-controls="showSettings ? 'lyrics-view-settings' : undefined"
           class="icon-btn round"
           :class="{ on: showSettings }"
           data-no-drag
@@ -79,8 +82,9 @@
         >
           <Icon name="settings" :size="17" />
           <q-tooltip>Вид текста</q-tooltip>
-        </div>
+        </button>
         <button
+          v-else-if="tool === 'fullscreen'"
           type="button"
           class="icon-btn round"
           :class="{ on: nativeFullscreen }"
@@ -101,19 +105,21 @@
             }}
           </q-tooltip>
         </button>
-        <div
+        <button
+          v-else-if="tool === 'artwork'" type="button" aria-label="Большая обложка"
           class="icon-btn round"
           data-no-drag
           @click="player.openFullscreen()"
         >
           <Icon name="album" :size="17" />
           <q-tooltip>Большая обложка</q-tooltip>
-        </div>
-        <div class="icon-btn round" data-no-drag @click="player.toggleLyrics()">
+        </button>
+        <button v-else-if="tool === 'close'" type="button" class="icon-btn round" data-no-drag aria-label="Закрыть текст" @click="player.toggleLyrics()">
           <Icon name="close" :size="18" />
-        </div>
+        </button>
+        </template>
       </div>
-    </div>
+    </header>
 
     <Transition name="lyrics-settings-reveal">
       <LyricsSettingsPanel
@@ -317,7 +323,7 @@
             </div>
           </div>
         </q-scroll-area>
-        <LyricsEffectsLayer ref="effectsLayer" :now-ms="clockMs" :frames="effectFrames" :enabled="fxAllowed" :track-key="fxTrackKey" />
+        <LyricsEffectsLayer ref="effectsLayer" :now-ms="clockMs" :frames="effectFrames" :enabled="fxAllowed" :perspective="ui.settings.lyricsPerspective" :track-key="fxTrackKey" />
         <div v-if="countdown" class="lyrics-countdown" aria-label="До начала вокала">
           <Transition name="countdown-number" mode="out-in"><span :key="countdown">{{ countdown }}</span></Transition>
         </div>
@@ -406,6 +412,7 @@
 </template>
 
 <script setup lang="ts">
+import { activeLyricIndex, readLyricsOffset, timingLimitMs } from "@/lib/lyricsTiming";
 import ExtraLyricsSources from "@/components/lyrics/ExtraLyricsSources.vue";
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import type { QScrollArea } from "quasar";
@@ -777,6 +784,7 @@ async function choose(id: SourcePick, force = false) {
 }
 
 const visualStyle = computed(() => ({
+  "--clip-lyrics-size": `${ui.settings.clipLyricsSize}px`,
   "--lyrics-size": `${s.value.fontSize}px`,
   "--lyrics-line-height": `${s.value.lineHeight}`,
   "--lyrics-weight": `${s.value.weight}`,
@@ -788,15 +796,8 @@ const visualStyle = computed(() => ({
 
 const timingKey = computed(() => player.current ? `aureon.lyricsTiming.${player.current.id}` : null);
 const timingOffset = ref(0);
-const timingLimitMs = 30_000;
-
-watch(timingKey, key => {
-  timingOffset.value = 0;
-  if (!key) return;
-  try {
-    const saved = Number(localStorage.getItem(key));
-    if (Number.isInteger(saved) && Math.abs(saved) <= timingLimitMs) timingOffset.value = saved;
-  } catch {}
+watch(timingKey, () => {
+  timingOffset.value = player.current ? readLyricsOffset(player.current.id) : 0;
 }, { immediate: true, flush: "sync" });
 
 function saveTimingOffset(value: number) {
@@ -816,13 +817,7 @@ const playbackMs = ref(player.progress * 1000);
 const clockMs = computed(() => playbackMs.value - timingOffset.value);
 const activeIndex = computed(() => {
   if (!synced.value) return -1;
-  let low = 0, high = lines.value.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (lines.value[middle]!.time_ms <= clockMs.value) low = middle + 1;
-    else high = middle;
-  }
-  return low - 1;
+  return activeLyricIndex(lines.value, clockMs.value);
 });
 const words = computed(() => lines.value.map((line, i) => lineWords(line, lines.value[i + 1]?.time_ms ?? (player.duration > 0 ? player.duration * 1000 : undefined))));
 const firstVocal = computed(() => words.value.find(row => row.some(word => word.text.trim()))?.[0]?.start);
@@ -939,7 +934,8 @@ watch(
   },
   { flush: 'post' },
 );
-watch([lines, () => player.showLyrics, () => player.lyricsFullscreen], async () => {
+watch([lines, () => player.showLyrics, () => player.lyricsFullscreen,
+  () => ui.settings.clipLyricsSize, () => ui.settings.clipLyricsFont, () => ui.settings.clipLyricsPosition], async () => {
   await nextTick();
   if (!searchText.value.trim()) scrollToLine(activeIndex.value);
 }, { immediate: true });

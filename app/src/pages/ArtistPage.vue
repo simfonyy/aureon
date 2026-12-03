@@ -33,9 +33,9 @@
 
             <div class="head-info">
               <div class="head-kind">Артист</div>
-              <div class="head-title">
+              <h1 class="head-title">
                 {{ artist.name }}<AiTag :show="isAiArtistPage" />
-              </div>
+              </h1>
 
               <div class="head-meta">
                 <span v-if="artist.listeners">

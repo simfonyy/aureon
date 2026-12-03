@@ -4,6 +4,7 @@
       <div
         v-if="player.fullscreen && player.current"
         class="fs-player"
+        :data-perspective="ui.settings.lyricsPerspective || undefined"
         @pointermove="pointerMoved"
         :class="{ 'with-queue': showQueue, 'has-clip-background': clipReady, 'clip-idle': clipReady && docked && !showQueue && !trackMenuOpen, 'clip-peek': clipReady && peek && !showQueue }"
       >
@@ -470,6 +471,15 @@ html.no-motion .fs-dock, html.no-motion .fs-dock .fs-art { transition: none; }
 
 .fs-dock .fs-meta,
 .fs-dock .fs-progress { width: 100%; max-width: 100%; }
+
+.has-clip-background[data-perspective] .fs-dock {
+  perspective: 1050px;
+  perspective-origin: 32% 40%;
+}
+.has-clip-background[data-perspective] :is(.fs-art, .fs-meta) {
+  transform-origin: left center;
+  rotate: y 16deg;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .fs-dock,

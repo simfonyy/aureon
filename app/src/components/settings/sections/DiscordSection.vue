@@ -2,7 +2,7 @@
   <section id="settings-discord" class="settings-group">
     <div class="settings-group-head">
       <h2>Discord</h2>
-      <p>Во время трека Discord показывает прослушивание. На паузе видна карточка приложения без таймера.</p>
+      <p>Во время воспроизведения Discord показывает, что ты слушаешь. На паузе остаются название трека и исполнитель.</p>
     </div>
     <div class="setting-row">
       <span class="setting-copy"><b>Своё приложение Discord</b><span>Чтобы использовать своё имя приложения, укажи его Application ID.</span></span>

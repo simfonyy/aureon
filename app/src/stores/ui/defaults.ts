@@ -23,6 +23,12 @@ export type LyricsAlign = "left" | "center" | "right";
 export type LyricsBackdrop = "cover" | "gradient" | "solid";
 export type LyricsHighlight = "white" | "accent" | "karaoke";
 export type LyricsAnnotationMark = "off" | "underline" | "dot" | "tint";
+export const lyricsToolLabels = {
+  clip: "Клип на фоне", refresh: "Обновить текст", menu: "Меню трека",
+  settings: "Вид текста", fullscreen: "Полный экран", artwork: "Большая обложка", close: "Закрыть текст",
+};
+export type LyricsToolId = keyof typeof lyricsToolLabels;
+export const lyricsToolOrder = Object.keys(lyricsToolLabels) as LyricsToolId[];
 
 export type DiscordStatusTitle = "track" | "artist" | "app";
 
@@ -84,6 +90,9 @@ export interface InterfaceSettings {
   playerEditMode: boolean;
   playerMetaWidth: number;
   miniShowTime: boolean;
+  miniPinned: boolean;
+  miniPinAllWindows: boolean;
+  miniLyricsVisible: boolean;
   miniVisualizer: boolean;
   miniHoverControls: boolean;
   miniOpacity: number;
@@ -111,6 +120,13 @@ export interface InterfaceSettings {
   lyricsHighlight: LyricsHighlight;
   lyricsGlow: boolean;
   lyricsShowArtwork: boolean;
+  lyricsPerspective: boolean;
+  lyricsToolsInline: boolean;
+  lyricsToolOrder: LyricsToolId[];
+  lyricsShowSourcePicker: boolean;
+  clipLyricsPosition: "top" | "middle" | "bottom";
+  clipLyricsSize: number;
+  clipLyricsFont: "inherit" | "sans" | "serif" | "mono";
   lyricsMotion: boolean;
   lyricsFxEnabled: boolean;
   lyricsShowCredits: boolean;
@@ -202,6 +218,9 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   playerEditMode: false,
   playerMetaWidth: 260,
   miniShowTime: true,
+  miniPinned: true,
+  miniPinAllWindows: false,
+  miniLyricsVisible: false,
   miniVisualizer: true,
   miniHoverControls: true,
   miniOpacity: 100,
@@ -229,6 +248,13 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   lyricsHighlight: "karaoke",
   lyricsGlow: true,
   lyricsShowArtwork: true,
+  lyricsPerspective: false,
+  lyricsToolsInline: true,
+  lyricsToolOrder: [...lyricsToolOrder],
+  lyricsShowSourcePicker: true,
+  clipLyricsPosition: "middle",
+  clipLyricsSize: 26,
+  clipLyricsFont: "inherit",
   lyricsMotion: true,
   lyricsFxEnabled: true,
   lyricsShowCredits: true,

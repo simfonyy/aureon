@@ -294,7 +294,7 @@ function waveFrom(item: WheelItem) {
 }
 
 function playWave(item: WheelItem) {
-  void player.startWave(item.station || item.id, item.name);
+  void player.startWave(item.station || item.id, item.name, undefined, item.seeds);
   void router.push("/wave");
 }
 

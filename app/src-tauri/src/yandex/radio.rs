@@ -8,13 +8,70 @@ struct YRotorSession {
     sequence: Vec<YTrackWrap>,
 }
 
+fn wave_seeds(wave: &serde_json::Value) -> Vec<String> {
+    let mut seeds = Vec::new();
+    for seed in wave.get("seeds").and_then(|s| s.as_array()).into_iter().flatten()
+        .filter_map(|s| s.as_str()).map(str::trim).filter(|s| !s.is_empty())
+    {
+        if !seeds.iter().any(|existing| existing == seed) {
+            seeds.push(seed.to_owned());
+        }
+    }
+    seeds
+}
+
+fn pinned_wave(pin: &serde_json::Value) -> Option<WheelItemDto> {
+    if pin["type"] != "wave_item" {
+        return None;
+    }
+    let data = &pin["data"];
+    let seeds = wave_seeds(data);
+    let station = data["stationId"].as_str().into_iter().chain(seeds.iter().map(String::as_str))
+        .map(str::trim).find(|id| !id.is_empty() && !matches!(*id, "." | "..")
+            && id.bytes().all(|c| c.is_ascii_alphanumeric() || b":_-,.".contains(&c)))?.to_owned();
+    let title = data["title"].as_str().filter(|s| !s.trim().is_empty()).unwrap_or("Закреплённая волна");
+    let cover = data["backgroundImageUrl"].as_str()
+        .or_else(|| data["imageUrl"].as_str())
+        .or_else(|| data.pointer("/agent/cover/uri").and_then(|url| url.as_str()));
+    Some(WheelItemDto {
+        id: station.clone(), kind: "wave".to_owned(), name: title.to_owned(),
+        description: str_at(data, &["header"]), cover_url: img(cover, "400x400"),
+        color: str_at(data, &["agent", "cover", "color"]), station: Some(station),
+        seeds, artists: Vec::new(),
+    })
+}
+
+fn playback_seeds(station: &str, mut seeds: Vec<String>, filters: Option<Vec<String>>) -> Vec<String> {
+    if let Some(filters) = filters {
+        seeds.retain(|seed| !matches!(seed.split_once(':').map(|(key, _)| key),
+            Some("settingMoodEnergy" | "settingDiversity" | "settingLanguage")));
+        if seeds.is_empty() {
+            seeds.push(station.to_owned());
+        }
+        for filter in filters {
+            if !seeds.contains(&filter) {
+                seeds.push(filter);
+            }
+        }
+    } else if seeds.is_empty() {
+        seeds.push(station.to_owned());
+    }
+    seeds
+}
+
 impl Yandex {
+    pub async fn pinned_waves(&self) -> Result<Vec<WheelItemDto>, String> {
+        let result = self.get_result("/pins").await?;
+        Ok(result["pins"].as_array().into_iter().flatten().filter_map(pinned_wave).collect())
+    }
+
     pub async fn wave_session(
         &self,
         station: &str,
         session_id: Option<&str>,
         queue: &[String],
         filters: Option<Vec<String>>,
+        preset_seeds: Vec<String>,
     ) -> Result<WaveResponse, String> {
         let (path, body) = match session_id {
             Some(sid) => (
@@ -22,16 +79,11 @@ impl Yandex {
                 serde_json::json!({ "queue": queue }),
             ),
             None => {
-                let filters = match filters {
-                    Some(filters) => filters,
-                    None => self.station_info(station).await.map(|info| info.filters).unwrap_or_default(),
-                };
-                let mut seeds = vec![station.to_owned()];
-                for filter in filters {
-                    if !seeds.contains(&filter) {
-                        seeds.push(filter);
-                    }
-                }
+                let plain_station = preset_seeds.is_empty() || (preset_seeds.len() == 1 && preset_seeds[0] == station);
+                let filters = if filters.is_none() && plain_station {
+                    self.station_info(station).await.ok().map(|info| info.filters)
+                } else { filters };
+                let seeds = playback_seeds(station, preset_seeds, filters);
                 ("/rotor/session/new".to_owned(), serde_json::json!({
                     "seeds": seeds, "includeTracksInResponse": true
                 }))
@@ -81,13 +133,9 @@ impl Yandex {
                 "WAVE" => {
                     let wave = data.and_then(|d| d.get("wave"));
                     let agent = data.and_then(|d| d.get("agent"));
-                    let seed = wave
-                        .and_then(|w| w.get("seeds"))
-                        .and_then(|s| s.as_array())
-                        .and_then(|a| a.first())
-                        .and_then(|v| v.as_str())
-                        .map(|s| s.to_string())
-                        .unwrap_or_else(|| id.clone());
+                    let seeds = wave.map(wave_seeds).unwrap_or_default();
+                    let seed = wave.and_then(|w| w["stationId"].as_str()).map(str::to_owned)
+                        .or_else(|| seeds.first().cloned()).unwrap_or_else(|| id.clone());
                     out.push(WheelItemDto {
                         id: id.clone(),
                         kind: "wave".to_string(),
@@ -109,6 +157,7 @@ impl Yandex {
                         ),
                         color: agent.and_then(|a| str_at(a, &["cover", "color"])),
                         station: Some(seed),
+                        seeds,
                         artists: Vec::new(),
                     });
                 }
@@ -155,6 +204,7 @@ impl Yandex {
                         ),
                         color: album.and_then(|a| str_at(a, &["cover", "color"])),
                         station: None,
+                        seeds: Vec::new(),
                         artists,
                     });
                 }
@@ -179,6 +229,7 @@ impl Yandex {
                         ),
                         color: artist.and_then(|a| str_at(a, &["cover", "color"])),
                         station: None,
+                        seeds: Vec::new(),
                         artists: Vec::new(),
                     });
                 }
@@ -386,8 +437,22 @@ fn enum_options(restrictions: &serde_json::Value, key: &str) -> Vec<StationOptio
 
 #[cfg(test)]
 mod tests {
-    use super::session_filters;
+    use super::{pinned_wave, playback_seeds, session_filters};
     use serde_json::json;
+
+    #[test]
+    fn plays_all_seeds_of_a_pin_without_a_station_id() {
+        let pin = json!({"type":"wave_item","data":{"title":"Волна на двоих",
+            "seeds":["user:onyourwave","multivibe:123","settingLanguage:russian"]}});
+        let wave = pinned_wave(&pin).unwrap();
+        let station = wave.station.as_deref().unwrap();
+        assert_eq!(station, "user:onyourwave");
+        assert_eq!(playback_seeds(station, wave.seeds.clone(), None), wave.seeds);
+        assert_eq!(playback_seeds(station, wave.seeds, Some(vec![])), ["user:onyourwave","multivibe:123"]);
+        let legacy = pinned_wave(&json!({"type":"wave_item","data":{"stationId":"track:42"}})).unwrap();
+        assert_eq!(playback_seeds(legacy.station.as_deref().unwrap(), legacy.seeds, None), ["track:42"]);
+        assert!(pinned_wave(&json!({"type":"wave_item","data":{"seeds":[]}})).is_none());
+    }
 
     #[test]
     fn combines_station_options_and_uses_the_service_language_seed() {

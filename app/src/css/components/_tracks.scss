@@ -23,7 +23,8 @@
   }
 
   &.on {
-    background: var(--surface);
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+    .row-track-title > span:first-child { color: var(--accent); }
   }
 
   &.dragging {
@@ -54,7 +55,10 @@
   }
 }
 
+.row-track > .cover { border-radius: 7px; }
+
 .row-track-title {
+  > span:first-child { font-weight: 600; letter-spacing: -.012em; }
   display: flex;
   align-items: center;
   gap: 6px;

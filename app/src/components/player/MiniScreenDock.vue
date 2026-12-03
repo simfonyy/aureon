@@ -1,5 +1,5 @@
 <template>
-  <div v-show="!side"><slot /></div>
+  <div v-show="!side"><slot :lyric="lyric" /></div>
   <div v-if="side" class="mini-screen-dock" :class="{ right: side === 'right' }"
     @pointermove="showControls" @pointerleave="scheduleCollapse" @focusin="showControls" @focusout="scheduleCollapse">
     <button class="dock-cover" type="button" :aria-label="player.isPlaying ? 'Пауза' : 'Воспроизвести'"
@@ -10,10 +10,11 @@
       <span class="dock-progress" :style="{ width: played + '%' }" />
     </button>
     <div v-if="expanded" class="dock-controls" @mousedown="startWindowDrag">
-      <span><strong>{{ player.current?.title || 'Aureon' }}</strong><small>{{ artistNames(player.current?.artists || []) }}</small></span>
+      <span><strong>{{ player.current?.title || 'Aureon' }}</strong><small>{{ lyric || artistNames(player.current?.artists || []) }}</small></span>
       <button type="button" aria-label="Предыдущий трек" @click="player.prev()"><Icon name="prev" :size="16" /></button>
       <button type="button" :aria-label="player.isPlaying ? 'Пауза' : 'Воспроизвести'" @click="player.toggle()"><Icon :name="player.isPlaying ? 'pause' : 'play'" :size="17" /></button>
       <button type="button" aria-label="Следующий трек" @click="player.next(false)"><Icon name="next" :size="16" /></button>
+      <MiniPinButton />
       <button data-no-drag type="button" aria-label="Вернуться в обычный вид" @click="panels.exitMini()"><Icon name="restore" :size="15" /></button>
     </div>
   </div>
@@ -24,6 +25,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from '@/api/client';
 import Icon from '@/components/Icon.vue';
+import MiniPinButton from './MiniPinButton.vue';
+import { useMiniLyric } from '@/composables/useMiniLyric';
 import { artistNames } from '@/lib/format';
 import { startWindowDrag } from '@/lib/window';
 import { usePanelsStore } from '@/stores/panels';
@@ -31,6 +34,7 @@ import { usePlayerStore } from '@/stores/player/index';
 import { useUiStore } from '@/stores/ui';
 
 const player = usePlayerStore(), ui = useUiStore();
+const lyric = useMiniLyric(() => ui.settings.miniLyricsVisible);
 const panels = usePanelsStore();
 const side = ref<'left' | 'right' | null>(null), expanded = ref(false);
 const played = computed(() => player.duration > 0 ? Math.min(100, 100 * player.progress / player.duration) : 0);

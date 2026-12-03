@@ -2,7 +2,8 @@
   <section class="creative-cassette" :class="{ 'is-playing': player.isPlaying && creative.motionAllowed, preview }" :style="{ '--cassette-h': preview ? `${ui.settings.miniHeight}px` : '100vh' }" @mousedown="drag" @dblclick.self="restore">
     <div class="cassette-label" @dblclick="restore">
       <img v-if="player.current?.cover_url" :src="player.current.cover_url" alt="" />
-      <div><strong>{{ player.current?.title || 'Ничего не играет' }}</strong><small>{{ artistNames(player.current?.artists || []) || 'Aureon' }}</small></div>
+      <div><strong>{{ player.current?.title || 'Ничего не играет' }}</strong><small>{{ lyric || artistNames(player.current?.artists || []) || 'Aureon' }}</small></div>
+      <MiniPinButton v-if="!preview" />
       <button data-no-drag type="button" aria-label="Обычный плеер" @click.stop="restore"><Icon name="restore" :size="15" /></button>
     </div>
     <svg class="cassette-mechanism" viewBox="0 0 400 84" aria-hidden="true">
@@ -25,6 +26,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import MiniPinButton from "@/components/player/MiniPinButton.vue";
 import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { motion } from 'motion-v';
 import Icon from '@/components/Icon.vue';
@@ -37,7 +39,7 @@ import { usePanelsStore } from '@/stores/panels';
 import { useUiStore } from '@/stores/ui/index';
 import { artistNames, formatDuration } from '@/lib/format';
 import { startWindowDrag } from '@/lib/window';
-const props = withDefaults(defineProps<{ preview?: boolean }>(), { preview: false });
+const props = withDefaults(defineProps<{ preview?: boolean; lyric?: string }>(), { preview: false });
 const player = usePlayerStore(), library = useLibraryStore(), creative = useCreativeStore(), panels = usePanelsStore(), ui = useUiStore();
 const liked = computed(() => player.current ? library.liked(player.current.id) : false);
 const percent = computed(() => Math.min(100, Math.max(0, player.duration ? player.progress / player.duration * 100 : 0)));

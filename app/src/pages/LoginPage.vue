@@ -11,30 +11,22 @@
     </div>
 
     <q-page-container>
-      <q-page class="flex flex-center">
-        <div class="panel login-panel">
-          <div class="login-brand">
-            <div class="login-logo">
-              <img src="/icons/favicon-96x96.png" alt="" width="36" height="36" />
-            </div>
-            <div>
-              <div class="h2 login-title">Aureon</div>
-              <div class="faint t-12">Nightlezz Dev’s · Яндекс Музыка</div>
-            </div>
-          </div>
-
+      <q-page class="login-page">
+        <main class="login-layout">
+          <section class="login-panel" aria-labelledby="login-heading">
+            <h1 id="login-heading">{{ waiting ? 'Подтверди вход' : 'Вход в Aureon' }}</h1>
           <template v-if="!waiting">
             <p class="dim t-13 login-lead">
-              {{ phoneLayout ? 'Получи код, открой Яндекс и подтверди вход.' : 'Войди через аккаунт Яндекса. Приложение получит токен автоматически.' }}
+              {{ phoneLayout ? 'Получи код, открой Яндекс и подтверди вход.' : 'Подключи свой аккаунт Яндекс Музыки, чтобы открыть коллекцию и Мою волну.' }}
             </p>
 
             <button
               type="button"
               class="login-primary"
-              :disabled="auth.loading"
+              :disabled="auth.loading || starting"
               @click="loginAuto"
             >
-              <q-spinner v-if="auth.loading" size="16px" color="white" />
+              <q-spinner v-if="auth.loading || starting" size="16px" />
               <span v-else>Войти через Яндекс</span>
             </button>
           </template>
@@ -61,17 +53,17 @@
                 Отмена
               </button>
             </div>
-            <button v-if="phoneLayout" class="login-primary" type="button" @click="openVerification">
+            <button class="login-primary" type="button" @click="openVerification">
               Открыть Яндекс
             </button>
-            <p v-else class="faint t-11 login-url">
+            <p v-if="!phoneLayout" class="faint t-11 login-url">
               Если браузер не открылся, зайди вручную на {{ verifyUrl }}
             </p>
           </div>
 
-          <div v-if="autoError" class="t-12 login-error">{{ autoError }}</div>
+          <div v-if="autoError" role="alert" class="t-12 login-error">{{ autoError }}</div>
 
-          <button type="button" class="login-toggle" @click="manual = !manual">
+          <button type="button" class="login-toggle" :aria-expanded="manual" @click="manual = !manual">
             <Icon name="key" :size="14" />
             <span>Ввести токен вручную</span>
             <Icon
@@ -85,7 +77,7 @@
           <div v-if="manual" class="login-manual">
             <div class="field login-field">
               <input
-                v-model="raw"
+                v-model="raw" aria-label="Токен Яндекс Музыки" autocomplete="off" spellcheck="false"
                 :type="reveal ? 'text' : 'password'"
                 placeholder="Токен y0_Ag… или ссылка с access_token"
                 @keyup.enter="submitManual"
@@ -101,7 +93,7 @@
             <button
               type="button"
               class="btn full-width q-mt-sm"
-              :disabled="auth.loading || !raw.trim()"
+              :disabled="starting || auth.loading || !raw.trim()"
               @click="submitManual"
             >
               <span>Войти с токеном</span>
@@ -112,7 +104,7 @@
             </p>
           </div>
 
-          <div v-if="auth.error" class="t-12 login-error">{{ auth.error }}</div>
+          <div v-if="auth.error" role="alert" class="t-12 login-error">{{ auth.error }}</div>
 
           <div class="sep login-sep" />
 
@@ -120,7 +112,8 @@
             Токен хранится на твоём устройстве и используется лишь для
             API Яндекс Музыки.
           </div>
-        </div>
+          </section>
+        </main>
       </q-page>
     </q-page-container>
   </q-layout>
@@ -142,6 +135,7 @@ type DeviceInfo = { user_code: string; verification_url: string };
 const router = useRouter();
 const auth = useAuthStore();
 
+const starting = ref(false);
 const raw = ref("");
 const reveal = ref(false);
 const manual = ref(false);
@@ -175,6 +169,8 @@ async function stopWaiting(): Promise<void> {
 }
 
 async function loginAuto(): Promise<void> {
+  if (starting.value || waiting.value) return;
+  starting.value = true;
   autoError.value = "";
   try {
     const [{ invoke }, { listen }] = await Promise.all([
@@ -201,6 +197,8 @@ async function loginAuto(): Promise<void> {
     await stopWaiting();
     autoError.value = "Не удалось начать вход. Введи токен вручную ниже.";
     manual.value = true;
+  } finally {
+    starting.value = false;
   }
 }
 
@@ -241,33 +239,42 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.login-panel {
-  width: 380px;
-  max-width: calc(100vw - 48px);
-  padding: 26px;
-}
 
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.login-logo {
+.login-page {
   display: grid;
-  width: 44px;
-  height: 44px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
+  align-items: center;
+  padding: clamp(24px, 6vw, 94px);
+  background: #251c30 url('/login-mountain.png') center / cover no-repeat;
 }
-
-.login-title {
-  line-height: 1.1;
+.login-layout { display: flex; justify-content: flex-end; width: 100%; }
+.login-panel {
+  --fg: #fff;
+  --fg-dim: #f2eaf1;
+  --fg-faint: #d7ced9;
+  --bg: #211c26;
+  --surface-2: #322b38;
+  width: min(100%, 388px);
+  padding: clamp(24px, 3vw, 38px);
+  color: var(--fg);
+  background: #28212d;
+  border: 1px solid #ffffff45;
+  border-radius: 28px;
+  box-shadow: inset 0 1px 1px #ffffff50, inset 0 -1px 1px #ffffff18, 0 18px 60px #10091444;
 }
-
+@supports (backdrop-filter: blur(1px)) {
+  .login-panel {
+    backdrop-filter: blur(18px) saturate(140%);
+    background: linear-gradient(145deg, #4030449e, #191521b8);
+  }
+}
+.login-panel h1 { margin: 0; font-size: clamp(31px, 3.2vw, 43px); line-height: 1.08; letter-spacing: -.05em; }
+@media (max-width: 700px) {
+  .login-page { align-items: end; padding: 24px 16px; background-position: 38% center; }
+  .login-layout { justify-content: center; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .login-panel { backdrop-filter: none; background: var(--bg); }
+}
 .login-lead {
   margin: 18px 0 20px;
   line-height: 1.5;
@@ -282,8 +289,8 @@ onBeforeUnmount(() => {
   gap: 8px;
   border: 0;
   border-radius: 12px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--fg);
+  color: var(--bg);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;

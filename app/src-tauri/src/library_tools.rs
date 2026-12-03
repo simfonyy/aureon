@@ -133,7 +133,7 @@ fn audio_extension(path: &Path) -> bool {
     )
 }
 fn catalog_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app.path().app_data_dir().map_err(err)?.join("library");
+    let directory = crate::profile::data_dir(app).map_err(err)?.join("library");
     fs::create_dir_all(&directory).map_err(err)?;
     Ok(directory.join("catalog-v1.json"))
 }
@@ -167,6 +167,20 @@ fn load_catalog(app: &AppHandle) -> Result<Catalog, String> {
     }) {
         return Err("Повреждены записи библиотеки. Исходный файл сохранён".into());
     }
+    #[cfg(windows)]
+    let catalog = {
+        let mut catalog = catalog;
+        let old = app.path().app_cache_dir().map_err(err)?.join("library-covers");
+        let current = crate::profile::cache_dir(app).map_err(err)?.join("library-covers");
+        for track in &mut catalog.tracks {
+            if let Some(path) = track.cover_path.as_deref().map(Path::new) {
+                if path.parent() == Some(old.as_path()) {
+                    track.cover_path = path.file_name().map(|name| current.join(name).to_string_lossy().into_owned());
+                }
+            }
+        }
+        catalog
+    };
     Ok(catalog)
 }
 fn save_catalog(app: &AppHandle, catalog: &Catalog) -> Result<(), String> {
@@ -241,9 +255,7 @@ fn read_entry(
         if bytes.len() <= 8 * 1024 * 1024
             && (bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(b"\xff\xd8\xff"))
         {
-            let directory = app
-                .path()
-                .app_cache_dir()
+            let directory = crate::profile::cache_dir(app)
                 .map_err(err)?
                 .join("library-covers");
             fs::create_dir_all(&directory).map_err(err)?;

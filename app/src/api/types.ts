@@ -164,6 +164,7 @@ export interface WheelItem {
   cover_url: string | null;
   color: string | null;
   station: string | null;
+  seeds?: string[];
   artists: Artist[];
 }
 
@@ -393,6 +394,9 @@ export interface PresencePayload {
   album: string;
   coverUrl: string | null;
   trackUrl: string;
+  detailsUrl?: string;
+  stateUrl?: string;
+  albumUrl?: string;
   buttonLabel: string;
   showDownloadButton?: boolean;
   startedAt: number | null;

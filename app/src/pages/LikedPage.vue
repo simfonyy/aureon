@@ -1,10 +1,13 @@
 <template>
-  <component :is="embedded ? 'section' : QPage" :class="embedded ? 'collection-tracks' : 'liked-page'">
-    <header v-if="!embedded" class="liked-page-header favorites-header">
+  <q-page class="liked-page">
+    <header class="liked-page-header favorites-header">
       <div class="favorites-intro">
         <h1>Мне нравится</h1>
         <p>{{ plural(tracks.length, "трек", "трека", "треков") }}</p>
         <div class="favorites-actions">
+          <button type="button" class="btn" :disabled="refreshing" @click="refresh">
+            <Icon name="repeat" :size="15" /> Обновить
+          </button>
           <button type="button" class="btn-solid" :disabled="!tracks.length" @click="playFrom(0)">
             <Icon name="play" :size="15" /> Слушать
           </button>
@@ -23,6 +26,9 @@
     </div>
 
     <div v-else class="playlist-tracks-scroll">
+      <div v-if="loadError" class="q-pa-sm" role="status">
+        Не удалось обновить список. <button type="button" class="btn" @click="refresh">Повторить</button>
+      </div>
       <div class="head-row liked-head-row">
         <div style="width: 20px; text-align: center">#</div>
         <div style="width: 38px" />
@@ -31,11 +37,8 @@
         <div style="width: 40px; text-align: right">Время</div>
       </div>
 
-      <LazyTracks v-if="embedded && tracks.length" v-slot="{ item, index }" :items="tracks">
-        <TrackRow :track="item" :index="index" @play="playFrom(index)" />
-      </LazyTracks>
       <q-virtual-scroll
-        v-else-if="tracks.length"
+        v-if="tracks.length"
         v-slot="{ item, index }"
         class="track-virtual"
         :items="tracks"
@@ -50,17 +53,14 @@
         />
       </q-virtual-scroll>
 
-      <div v-else class="dim t-13 q-py-xl">Здесь пока ничего нет</div>
+      <div v-else-if="!loadError" class="dim t-13 q-py-xl">Здесь пока ничего нет</div>
     </div>
-  </component>
+  </q-page>
 </template>
 
 <script setup lang="ts">
-import { QPage } from "quasar";
-defineProps<{ embedded?: boolean }>();
 import Icon from "@/components/Icon.vue";
-import { computed,onMounted, ref } from "vue";
-import LazyTracks from "@/components/LazyTracks.vue";
+import { computed, onMounted, ref } from "vue";
 import TrackRow from "@/components/TrackRow.vue";
 import { api } from "@/api/client";
 import type { Track } from "@/api/types";
@@ -72,7 +72,10 @@ import {useLibraryToolsStore} from '@/stores/libraryTools';
 import {asTrack} from '@/lib/libraryTools/model';
 import {convertFileSrc} from '@tauri-apps/api/core';
 
+import { useAuthStore } from "@/stores/auth";
+
 const player = usePlayerStore();
+const auth = useAuthStore();
 const remoteTracks = ref<Track[]>([]),library=useLibraryStore(),local=useLibraryToolsStore();
 const tracks=computed<Track[]>(()=>[...local.entries.filter(row=>library.likedIds.includes(row.id)).map(row=>asTrack(row,convertFileSrc)),...remoteTracks.value]);
 const covers = computed(() => {
@@ -84,6 +87,8 @@ const covers = computed(() => {
   return [...urls];
 });
 const loading = ref(false);
+const refreshing = ref(false);
+const loadError = ref(false);
 
 function playFrom(i: number) {
   if (tracks.value.length) void player.playQueue(tracks.value, i);
@@ -97,19 +102,27 @@ function shufflePlay() {
   });
 }
 
-onMounted(() => {
-  void local.init();
-  remoteTracks.value = readCache<Track[]>("liked.tracks") ?? [];
+async function refresh() {
+  if (refreshing.value) return;
+  const key = `liked.tracks.${auth.profile?.uid ?? 'current'}`;
+  refreshing.value = true;
+  loadError.value = false;
+  remoteTracks.value = readCache<Track[]>(key) ?? remoteTracks.value;
   loading.value = !tracks.value.length;
 
-  void swr<Track[]>("liked.tracks", () => api.likedTracks(), {
+  await swr<Track[]>(key, () => api.likedTracks(), {
     onData: (data) => {
       remoteTracks.value = data;
     },
-    onSettled: () => {
-      loading.value = false;
-    },
+    onError: () => { loadError.value = true; },
   });
+  loading.value = false;
+  refreshing.value = false;
+}
+
+onMounted(() => {
+  void local.init();
+  void refresh();
 });
 </script>
 

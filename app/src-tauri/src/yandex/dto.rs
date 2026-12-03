@@ -127,6 +127,8 @@ pub struct WheelItemDto {
     pub cover_url: Option<String>,
     pub color: Option<String>,
     pub station: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seeds: Vec<String>,
     pub artists: Vec<ArtistDto>,
 }
 

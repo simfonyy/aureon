@@ -13,7 +13,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::Manager;
 
 const HELPER: &str = include_str!("../../scripts/lyrics-fx/selector.py");
 const MODEL_SHA: &str = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5";
@@ -356,13 +355,9 @@ pub async fn analyze_lyrics_fx(
     request: LyricsFxRequest,
 ) -> Result<LyricsFxResponse, String> {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let config_dir = app
-        .path()
-        .app_data_dir()
+    let config_dir = crate::profile::data_dir(&app)
         .map_err(|_| "Не удалось открыть данные приложения.")?;
-    let cache_dir = app
-        .path()
-        .app_cache_dir()
+    let cache_dir = crate::profile::cache_dir(&app)
         .map_err(|_| "Не удалось открыть кеш приложения.")?;
     tauri::async_runtime::spawn_blocking(move || {
         analyze_blocking(request, config_dir, cache_dir, generation)

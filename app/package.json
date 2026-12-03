@@ -9,6 +9,7 @@
     "dev": "quasar dev",
     "build": "quasar build",
     "tauri": "tauri",
+    "preview:windows": "node scripts/build/preview-windows.mjs",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "typecheck": "vue-tsc --noEmit"

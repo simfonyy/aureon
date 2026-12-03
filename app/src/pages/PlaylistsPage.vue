@@ -25,8 +25,7 @@
         <nav class="collection-tabs" aria-label="Разделы коллекции">
           <button v-for="item in tabs" :key="item" type="button" :aria-pressed="tab === item" @click="tab = item">{{ item }}</button>
         </nav>
-        <LikedPage v-if="tab === 'Треки'" embedded />
-        <section v-else-if="tab === 'Артисты'" class="collection-artist-list">
+        <section v-if="tab === 'Артисты'" class="collection-artist-list">
           <q-spinner v-if="artistsLoading" size="22px" />
           <button v-else-if="artistsError" type="button" class="btn" @click="loadArtists">Обновить список артистов</button>
           <p v-else-if="!favorites.length" class="dim">Пока нет любимых артистов</p>
@@ -318,13 +317,12 @@ import { askConfirm, askText } from "@/lib/dialogs";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
 
-import LikedPage from "@/pages/LikedPage.vue";
 import { useArtistPins } from "@/stores/artistPins";
 import { useAuthStore } from "@/stores/auth";
 
 const pins = useArtistPins();
 const auth = useAuthStore();
-const tabs = ["Треки", "Альбомы", "Артисты", "Плейлисты"] as const;
+const tabs = ["Плейлисты", "Альбомы", "Артисты"] as const;
 const tab = ref<typeof tabs[number]>("Плейлисты");
 const favorites = ref<Artist[]>([]);
 const artistsLoading = ref(false);

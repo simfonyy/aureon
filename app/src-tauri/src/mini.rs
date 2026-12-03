@@ -1,4 +1,43 @@
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+mod attachment;
+
+#[cfg(windows)]
+pub fn clear_attachment<R: tauri::Runtime>(app: &AppHandle<R>) {
+    use tauri::Emitter;
+    if attachment::detach(false) {
+        let _ = app.emit_to("main", "mini://detached", ());
+    }
+}
+
+static MINI_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+fn update_outline(hwnd: windows::Win32::Foundation::HWND, size: tauri::PhysicalSize<u32>, scale: f64) {
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
+    if size.width == 0 || size.height == 0 { return; }
+    let diameter = (32.0 * scale).round() as i32;
+    unsafe {
+        let region = CreateRoundRectRgn(0, 0, size.width as i32 + 1, size.height as i32 + 1, diameter, diameter);
+        if !region.is_invalid() && SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn resize_outline(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != "main" || !MINI_ACTIVE.load(Ordering::Acquire) { return; }
+    let size = match event {
+        tauri::WindowEvent::Resized(size) => *size,
+        tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => *new_inner_size,
+        _ => return,
+    };
+    if let (Ok(hwnd), Ok(scale)) = (window.hwnd(), window.scale_factor()) {
+        update_outline(hwnd, size, scale);
+    }
+}
 
 const MINI_WIDTH: f64 = 396.0;
 const MINI_HEIGHT: f64 = 152.0;
@@ -43,6 +82,7 @@ pub fn enter_mini_player(
     app: AppHandle,
     width: Option<f64>,
     height: Option<f64>,
+    pinned: Option<bool>,
 ) -> Result<(), String> {
     let win = window_of(&app)?;
     let (width, height) = size_of(width, height);
@@ -50,7 +90,12 @@ pub fn enter_mini_player(
     let _ = win.unmaximize();
     win.set_resizable(false).map_err(|e| e.to_string())?;
     force_size(&win, width, height)?;
-    win.set_always_on_top(true).map_err(|e| e.to_string())?;
+    win.set_always_on_top(!cfg!(windows) && pinned.unwrap_or(true)).map_err(|e| e.to_string())?;
+    MINI_ACTIVE.store(true, Ordering::Release);
+    #[cfg(windows)]
+    if let (Ok(hwnd), Ok(size), Ok(scale)) = (win.hwnd(), win.outer_size(), win.scale_factor()) {
+        update_outline(hwnd, size, scale);
+    }
 
     if let Ok(Some(monitor)) = win.current_monitor() {
         let scale = monitor.scale_factor();
@@ -87,7 +132,12 @@ pub fn dock_mini_player(
     height: f64,
 ) -> Result<Option<&'static str>, String> {
     let win = window_of(&app)?;
-    if !win.is_always_on_top().map_err(|e| e.to_string())? {
+    if !MINI_ACTIVE.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    if attachment::active() {
+        if was_docked { resize_mini_player(app, width, height)?; }
         return Ok(None);
     }
     let monitor = win
@@ -137,10 +187,34 @@ pub fn dock_mini_player(
 }
 
 #[tauri::command]
+pub fn pin_mini_player(app: AppHandle, pinned: bool, all_windows: Option<bool>) -> Result<(), String> {
+    if !MINI_ACTIVE.load(Ordering::Acquire) { return Err("Мини-плеер закрыт".to_string()); }
+    let win = window_of(&app)?;
+    #[cfg(windows)]
+    {
+        if pinned && !all_windows.unwrap_or(false) {
+            let mini = win.hwnd().map_err(|e| e.to_string())?;
+            return attachment::attach(app, mini);
+        }
+        attachment::detach(true);
+    }
+    #[cfg(not(windows))]
+    let _ = all_windows;
+    win.set_always_on_top(pinned).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn exit_mini_player(app: AppHandle) -> Result<(), String> {
     let win = window_of(&app)?;
 
+    #[cfg(windows)]
+    attachment::detach(true);
     win.set_always_on_top(false).map_err(|e| e.to_string())?;
+    MINI_ACTIVE.store(false, Ordering::Release);
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        unsafe { windows::Win32::Graphics::Gdi::SetWindowRgn(hwnd, None, true); }
+    }
     win.set_resizable(true).map_err(|e| e.to_string())?;
     win.set_max_size(None::<LogicalSize<f64>>)
         .map_err(|e| e.to_string())?;

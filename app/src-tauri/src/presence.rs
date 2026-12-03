@@ -150,6 +150,9 @@ pub struct PresencePayload {
     pub album: String,
     pub cover_url: Option<String>,
     pub track_url: String,
+    pub details_url: Option<String>,
+    pub state_url: Option<String>,
+    pub album_url: Option<String>,
     pub button_label: String,
     #[serde(default)]
     pub show_download_button: bool,
@@ -280,6 +283,9 @@ fn handshake(application_id: &str) -> Result<Connection, String> {
     }
 }
 
+const AUREON_LOGO: &str = "https://cdn.discordapp.com/app-assets/1575203322128891924/1575245830129188964.png";
+const AUREON_HOME: &str = "https://github.com/simfonyy/aureon";
+
 fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
     let mut map = serde_json::Map::new();
     if level <= 3 {
@@ -294,6 +300,14 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
         }
     }
 
+    if level == 0 && !payload.idle {
+        for (key, link) in [("details_url", &payload.details_url), ("state_url", &payload.state_url)] {
+            if let Some(url) = link.as_deref().filter(|u| u.starts_with("https://music.yandex.ru/")) {
+                map.insert(key.into(), url.into());
+            }
+        }
+    }
+
     if let (Some(start), true) = (payload.started_at, !payload.idle && level <= 2) {
         let mut timestamps = serde_json::Map::new();
         timestamps.insert("start".to_string(), seconds(start).into());
@@ -304,22 +318,30 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
     }
 
     if level <= 1 {
+        let mut assets = serde_json::Map::new();
         if payload.idle && payload.application_id == "1575203322128891924" {
-            map.insert("assets".to_string(), serde_json::json!({
-                "large_image": "https://cdn.discordapp.com/app-assets/1575203322128891924/1575245830129188964.png",
-                "large_text": "Aureon",
-            }));
-        } else if let Some(cover) = payload
-            .cover_url
-            .as_deref()
-            .filter(|url| url.starts_with("https://"))
-        {
-            let mut assets = serde_json::Map::new();
-            assets.insert("large_image".to_string(), cover.into());
-            if !payload.album.trim().is_empty() {
-                assets.insert("large_text".to_string(), clamp(&payload.album).into());
+            assets.insert("large_image".into(), AUREON_LOGO.into());
+            assets.insert("large_text".into(), "Aureon".into());
+            if level == 0 {
+                assets.insert("large_url".into(), AUREON_HOME.into());
             }
-            map.insert("assets".to_string(), serde_json::Value::Object(assets));
+        } else if !payload.idle {
+            if let Some(cover) = payload.cover_url.as_deref().filter(|url| url.starts_with("https://")) {
+                assets.insert("large_image".into(), cover.into());
+                if level == 0 && payload.track_url.starts_with("https://music.yandex.ru/track/") {
+                    assets.insert("large_url".into(), payload.track_url.clone().into());
+                } else if !payload.album.trim().is_empty() {
+                    assets.insert("large_text".into(), clamp(&payload.album).into());
+                }
+            }
+            assets.insert("small_image".into(), AUREON_LOGO.into());
+            assets.insert("small_text".into(), "Aureon".into());
+            if level == 0 {
+                assets.insert("small_url".into(), AUREON_HOME.into());
+            }
+        }
+        if !assets.is_empty() {
+            map.insert("assets".into(), assets.into());
         }
     }
 
@@ -349,6 +371,11 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
                 "label": "Скачать Aureon",
                 "url": "https://github.com/simfonyy/aureon/releases/latest",
             }));
+        }
+        if buttons.len() < 2 && !payload.idle {
+            if let Some(url) = payload.album_url.as_deref().filter(|u| u.starts_with("https://music.yandex.ru/album/")) {
+                buttons.push(serde_json::json!({ "label": "Открыть альбом", "url": url }));
+            }
         }
         if !buttons.is_empty() {
             map.insert("buttons".to_string(), serde_json::Value::Array(buttons));
@@ -621,4 +648,34 @@ pub async fn validate_discord_app(application_id: String) -> Result<String, Stri
         .and_then(|v| v.as_str())
         .unwrap_or("Discord app")
         .to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_cover_and_album_links_have_distinct_destinations() {
+        let track = "https://music.yandex.ru/track/9001";
+        let artist = "https://music.yandex.ru/artist/1";
+        let album = "https://music.yandex.ru/album/321";
+        let mut payload: PresencePayload = serde_json::from_value(serde_json::json!({
+            "enabled": true, "applicationId": "1575203322128891924",
+            "details": "Marquee", "state": "Aureon Lab", "album": "Marquee Sessions",
+            "coverUrl": "https://covers.example/9001", "trackUrl": track,
+            "detailsUrl": track, "stateUrl": artist, "albumUrl": album,
+            "buttonLabel": "Открыть трек", "showDownloadButton": true
+        })).unwrap();
+
+        let activity = activity_json(&payload, 0);
+        assert_eq!(activity["details_url"], track);
+        assert_eq!(activity["state_url"], artist);
+        assert_eq!(activity["assets"]["large_url"], track);
+        assert!(activity["assets"].get("large_text").is_none());
+        assert_eq!(activity["assets"]["small_url"], AUREON_HOME);
+        assert_eq!(activity["buttons"][1]["label"], "Скачать Aureon");
+
+        payload.show_download_button = false;
+        assert_eq!(activity_json(&payload, 0)["buttons"][1]["url"], album);
+    }
 }

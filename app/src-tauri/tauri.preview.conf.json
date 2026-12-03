@@ -1,0 +1,11 @@
+{
+  "productName": "Aureon 2 Preview",
+  "identifier": "app.aureon.v2-preview",
+  "bundle": {
+    "windows": {
+      "wix": {
+        "upgradeCode": "56B8D302-41CA-45E7-A3B1-E201CF7FA7EE"
+      }
+    }
+  }
+}

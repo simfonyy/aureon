@@ -70,16 +70,18 @@ export const api = {
   me: () => call<Profile>("auth_me"),
   logout: () => call<void>("auth_logout"),
 
-  wave: (opts?: { station?: string; sessionId?: string; filters?: string[]; queue?: string[] }) => {
+  wave: (opts?: { station?: string; sessionId?: string; filters?: string[]; seeds?: string[]; queue?: string[] }) => {
     const args: Record<string, unknown> = {};
     if (opts?.station) args.station = opts.station;
     if (opts?.filters) args.filters = opts.filters;
+    if (opts?.seeds?.length) args.seeds = opts.seeds;
     if (opts?.sessionId) args.session = opts.sessionId;
     if (opts?.queue?.length) args.queue = opts.queue;
     return call<WaveResponse>("get_wave", args);
   },
 
   wheel: () => call<WheelItem[]>("get_wheel"),
+  pinnedWaves: () => call<WheelItem[]>("get_pinned_waves"),
   homeDiscovery: () => call<HomeDiscovery>("get_home_discovery"),
   trackClips: (id: string) => call<MusicClip[]>("get_track_clips", { id }),
   clipStream: (id: string) => call<MusicClipStream>("get_clip_stream", { id }),
@@ -259,10 +261,11 @@ export const api = {
 
   clearGlobalHotkeys: () => call<void>("clear_global_hotkeys"),
 
-  enterMiniPlayer: (width?: number, height?: number) =>
+  enterMiniPlayer: (width?: number, height?: number, pinned = true) =>
     call<void>("enter_mini_player", {
       width: width ?? null,
       height: height ?? null,
+      pinned,
     }),
 
   resizeMiniPlayer: (width: number, height: number) =>
@@ -272,6 +275,7 @@ export const api = {
     call<'left' | 'right' | null>('dock_mini_player', { expanded, wasDocked, width, height }),
 
   exitMiniPlayer: () => call<void>("exit_mini_player"),
+  pinMiniPlayer: (pinned: boolean, allWindows: boolean) => call<void>("pin_mini_player", { pinned, allWindows }),
 
   exportTextFile: (name: string, content: string, dir?: string | null) =>
     call<string>("export_text_file", { name, content, dir: dir || null }),

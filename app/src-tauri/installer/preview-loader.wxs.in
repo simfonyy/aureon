@@ -1,0 +1,10 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Fragment>
+        <DirectoryRef Id="INSTALLDIR">
+            <Component Id="AureonWebView2Loader" Guid="6D1D6491-DC3D-4D47-A998-1D4B288B2EF7">
+                <File Id="AureonWebView2LoaderFile" Source="@LOADER_PATH@" Checksum="yes"/>
+                <RegistryValue Root="HKCU" Key="Software\Aureon\PreviewMSI" Name="WebView2Loader" Value="[!AureonWebView2LoaderFile]" Type="string" KeyPath="yes"/>
+            </Component>
+        </DirectoryRef>
+    </Fragment>
+</Wix>

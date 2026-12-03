@@ -27,7 +27,7 @@
           >
             <button
               v-for="item in stations"
-              :key="item.id"
+              :key="stationKey(item)"
               type="button"
               class="wave-chip"
               :class="{ on: isActiveStation(item) }"
@@ -241,6 +241,7 @@ const queueOpen = ref(true);
 const player = usePlayerStore();
 
 const items = ref<WheelItem[]>([]);
+const pinnedWaves = ref<WheelItem[]>([]);
 const loadError = ref<string | null>(null);
 const info = ref<StationInfo | null>(null);
 const applying = ref(false);
@@ -283,9 +284,10 @@ const settingsSummary = computed(() => settingsGroups.value
   .filter(Boolean).join(" · "));
 
 const activeStation = computed(() => player.isWave ? player.stationId ?? DEFAULT_STATION : DEFAULT_STATION);
+const activeStationKey = computed(() => seedKey(activeStation.value, player.isWave ? player.stationSeeds : undefined));
 let settingsRequest = 0;
 
-watch(activeStation, async (station) => {
+watch([activeStation, activeStationKey], async ([station]) => {
   const request = ++settingsRequest;
   info.value = null;
   applying.value = false;
@@ -321,7 +323,7 @@ async function applySetting(key: SettingKey, value: string) {
       (settings.language !== null && saved.language !== settings.language) ||
       (settings.diversity !== null && saved.diversity !== settings.diversity)
     ) throw new Error();
-    await player.startWave(current.id, player.isWave ? player.stationName || undefined : undefined, saved.filters);
+    await player.startWave(current.id, player.isWave ? player.stationName || undefined : undefined, saved.filters, player.isWave ? player.stationSeeds : []);
   } catch {
     if (request === settingsRequest) Notify.create({ message: "Не удалось применить настройки волны" });
   } finally {
@@ -332,9 +334,13 @@ async function applySetting(key: SettingKey, value: string) {
 const stations = computed(() => {
   const wheel = items.value.filter((item) => item?.kind === "wave");
   const list = wheel.length ? wheel : FALLBACK_STATIONS;
-  return list.some((item) => stationIdOf(item) === DEFAULT_STATION)
-    ? list
-    : [FALLBACK_STATIONS[0] as WheelItem, ...list];
+  const personal = list.find((item) => stationKey(item) === stationKey(FALLBACK_STATIONS[0])) ?? FALLBACK_STATIONS[0];
+  const unique = new Map<string, WheelItem>();
+  for (const item of [personal, ...pinnedWaves.value, ...list]) {
+    const key = stationKey(item);
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  return [...unique.values()];
 });
 
 const hasCurrent = computed(() => player.waveActive);
@@ -364,8 +370,16 @@ function stationIdOf(item: WheelItem | undefined): string {
   return item.station || item.id || DEFAULT_STATION;
 }
 
+function seedKey(stationId: string, seeds?: string[]) {
+  return JSON.stringify(seeds?.length ? [...seeds].sort() : [stationId]);
+}
+
+function stationKey(item: WheelItem) {
+  return seedKey(stationIdOf(item), item.seeds);
+}
+
 function isActiveStation(item: WheelItem): boolean {
-  return stationIdOf(item) === activeStation.value;
+  return stationKey(item) === activeStationKey.value;
 }
 
 function onPrimary() {
@@ -378,7 +392,7 @@ function playStation(item: WheelItem) {
     ++settingsRequest;
     applying.value = false;
   }
-  void player.startWave(stationIdOf(item), item.name);
+  void player.startWave(stationIdOf(item), item.name, undefined, item.seeds);
 }
 
 const chipsEl = ref<HTMLElement | null>(null);
@@ -520,6 +534,14 @@ async function load() {
 function refresh() {
   loadError.value = null;
   void load();
+  void loadPinnedWaves();
+}
+
+let pinsRequest = 0;
+async function loadPinnedWaves() {
+  const request = ++pinsRequest;
+  const pins = await api.pinnedWaves().catch(() => null);
+  if (request === pinsRequest && Array.isArray(pins)) pinnedWaves.value = pins;
 }
 
 let chipsResize: ResizeObserver | null = null;
@@ -530,6 +552,7 @@ watch(stations, () => {
 
 onMounted(() => {
   void load();
+  void loadPinnedWaves();
 
   void nextTick(() => {
     updateEdges();
@@ -543,6 +566,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  ++pinsRequest;
   ++settingsRequest;
   stopGlide();
   chipsResize?.disconnect();

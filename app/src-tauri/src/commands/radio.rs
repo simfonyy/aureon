@@ -27,6 +27,7 @@ fn default_station() -> String {
 pub async fn get_wave(
     queue: Option<Vec<String>>,
     filters: Option<Vec<String>>,
+    seeds: Option<Vec<String>>,
     session: Option<String>,
     station: Option<String>,
     state: State<'_, AppState>,
@@ -34,7 +35,7 @@ pub async fn get_wave(
     let sess = state.session()?;
     let station = station.unwrap_or_else(|| DEFAULT_STATION.to_string());
     Yandex::new(&sess.token)
-        .wave_session(&station, session.as_deref(), &queue.unwrap_or_default(), filters)
+        .wave_session(&station, session.as_deref(), &queue.unwrap_or_default(), filters, seeds.unwrap_or_default())
         .await
 }
 
@@ -42,6 +43,12 @@ pub async fn get_wave(
 pub async fn get_wheel(state: State<'_, AppState>) -> Result<Vec<WheelItemDto>, String> {
     let session = state.session()?;
     Yandex::new(&session.token).wheel().await
+}
+
+#[tauri::command]
+pub async fn get_pinned_waves(state: State<'_, AppState>) -> Result<Vec<WheelItemDto>, String> {
+    let session = state.session()?;
+    Yandex::new(&session.token).pinned_waves().await
 }
 
 #[tauri::command]

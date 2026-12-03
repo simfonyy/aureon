@@ -1,161 +1,217 @@
 <template>
-  <canvas ref="surface" class="wave-artwork" width="384" height="240" aria-hidden="true" />
+  <canvas ref="surface" class="wave-artwork" :class="{ fallback }" width="264" height="264" aria-hidden="true" />
+  <span v-if="fallback" class="wave-still" :class="{ paused }" :style="fallbackStyle" aria-hidden="true"><i></i><i></i></span>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { createWaveSphere, type WaveSurfaceMotion } from './waveSphere';
+import { createBassResponse, createWaveInput, follow, waveBand } from './waveDynamics';
 import { useUiStore } from '@/stores/ui';
-import { frequencyData, audioSampleRate } from '@/lib/audio';
+import { audio, frequencyDecibels, audioSampleRate, currentLevel } from '@/lib/audio';
 
-const props = defineProps<{ animated: boolean; playing: boolean }>();
+const props = defineProps<{ animated: boolean; playing: boolean; paused?: boolean }>();
 const ui = useUiStore();
+const fallback = ref(false);
+const colors = computed(() => [ui.settings.waveEdgeColor, ui.settings.waveFoldColor, ui.settings.waveCoreColor]);
+const fallbackStyle = computed(() => fallback.value ? {
+  '--wave-dye': `radial-gradient(ellipse at 37% 29%, #fff7e7 0%, ${colors.value[2]} 9%, ${colors.value[1]} 36%, ${colors.value[0]} 64%, #211732 88%)`,
+} : undefined);
 const surface = ref<HTMLCanvasElement>();
 let dispose: (() => void) | undefined;
 
+type Vector3 = [number, number, number];
+const directions = [[.25, .42], [2.42, -.46], [1.05, .76], [-1.67, -.69],
+  [-2.99, .51], [-.89, -.24], [1.92, -.72], [-2.46, .67]] as const;
+
+function audioAxis(start: number, stride: number, stiffness: number, hold: number) {
+  let index = start;
+  let azimuth: number = directions[index][0];
+  let elevation: number = directions[index][1];
+  let targetAzimuth = azimuth;
+  let targetElevation = elevation;
+  let azimuthVelocity = 0;
+  let elevationVelocity = 0;
+  const direction: Vector3 = [Math.cos(azimuth) * Math.cos(elevation), Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation)];
+  let accumulated = 0;
+  let armed = true;
+  let cooldown = 0;
+  return {
+    direction,
+    update(energy: number, onset: number, dt: number, pace: number) {
+      const speed = stiffness * (.40 + .75 * pace);
+      cooldown = Math.max(0, cooldown - dt);
+      accumulated += Math.max(0, energy - .075) * (.20 + pace) * dt;
+      if (onset < .022) armed = true;
+      if (cooldown === 0 && ((armed && onset > .048) || accumulated > 1.25)) {
+        index = (index + stride) % directions.length;
+        const delta = directions[index][0] - azimuth;
+        targetAzimuth = azimuth + Math.atan2(Math.sin(delta), Math.cos(delta));
+        targetElevation = directions[index][1];
+        armed = false;
+        cooldown = hold / (.52 + .62 * pace);
+        accumulated = 0;
+      }
+      const decay = Math.exp(-speed * dt);
+      const azimuthTravel = (azimuthVelocity + speed * (azimuth - targetAzimuth)) * dt;
+      const elevationTravel = (elevationVelocity + speed * (elevation - targetElevation)) * dt;
+      azimuth = targetAzimuth + (azimuth - targetAzimuth + azimuthTravel) * decay;
+      elevation = targetElevation + (elevation - targetElevation + elevationTravel) * decay;
+      azimuthVelocity = (azimuthVelocity - speed * azimuthTravel) * decay;
+      elevationVelocity = (elevationVelocity - speed * elevationTravel) * decay;
+      const planar = Math.cos(elevation);
+      direction[0] = Math.cos(azimuth) * planar;
+      direction[1] = Math.sin(azimuth) * planar;
+      direction[2] = Math.sin(elevation);
+    },
+  };
+}
+
 onMounted(() => {
   const canvas = surface.value!;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
+  let sphere = createWaveSphere(canvas);
+  fallback.value = !sphere;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const sections = 48;
-  const strips = 20;
-  const vertices = Array.from({ length: (sections + 1) * (strips + 1) }, (_, i) => {
-    const latitude = (Math.floor(i / (sections + 1)) / strips - .5) * Math.PI;
-    const longitude = (i % (sections + 1) / sections - .5) * Math.PI;
-    return {
-      x: Math.cos(latitude) * Math.sin(longitude),
-      y: Math.sin(latitude),
-      z: Math.cos(latitude) * Math.cos(longitude),
-    };
-  });
-  const points = new Float32Array(vertices.length * 2);
-  let pigment: CanvasGradient;
-  let reflection: CanvasGradient;
-  let mid = 0;
   let trebleFloor = 0;
-  let ray = 0;
-  let impact = 0;
-  let origin = 0;
-  let clickPhase = 1;
-  let pattern = 0;
-  let nextOrigin: number | null = null;
-  function startCycle(position: number) {
-    origin = position;
-    pattern = (pattern + 1) % 3;
-    clickPhase = 0;
-  }
-  let beatAge = 1;
-  let beatStrength = 0;
-  let bassFloor = 0;
+  let airFloor = 0;
+  let touching = false;
+  const pressure = audioAxis(0, 1, 4, .70);
+  const folds = audioAxis(4, 3, 3.2, .92);
+  const displacement: Vector3 = [0, 0, 0];
+  const velocity: Vector3 = [0, 0, 0];
+  const touchOffset: Vector3 = [0, 0, 0];
+  const motion: WaveSurfaceMotion = {
+    pressureAxis: pressure.direction, foldAxis: folds.direction, touchOffset,
+    phase: 0, bass: 0, mid: 0, high: 0, kick: 0, impact: 0, foldMix: 0, glint: 0, glintPhase: 0,
+    pauseMix: props.paused ? 1 : 0, spread: 0,
+  };
+  const bassResponse = createBassResponse();
+  const input = createWaveInput();
+  let bodyFloor = 0;
   let visible = false;
-  let time = 0;
-  let pulse = 0;
-  let timer: number | undefined;
+  let animationFrame = 0;
+  let nextPaint = 0;
   let previous = 0;
+  let pauseVelocity = 0;
+
+  let cssWidth = canvas.clientWidth;
+  let cssHeight = canvas.clientHeight;
 
   function paint() {
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    const swell = beatStrength * Math.sin(Math.PI * beatAge) ** 2;
-    for (let i = 0; i < vertices.length; i++) {
-      const { x, y, z } = vertices[i];
-      const axis = pattern === 0 ? x : pattern === 1 ? y + .35 * x : z - .6 * x;
-      const distance = Math.abs(axis - origin) - clickPhase * 1.8;
-      const ripple = impact * Math.exp(-distance * distance * 16);
-      const folds = Math.sin(4 * x + 2 * y + time * 1.4) * Math.cos(3 * y - time);
-      const radius = 89 + 12 * pulse + (7 + mid * 10) * folds + 21 * ripple
-        + swell * 12 * Math.sin(4 * y + 2 * x);
-      const perspective = 390 / (390 - z * radius);
-      points[i * 2] = x * radius * perspective;
-      points[i * 2 + 1] = y * radius * perspective;
-    }
-    for (let row = 0; row < strips; row++) {
-      ctx.beginPath();
-      for (let col = 0; col <= sections; col++) {
-        const i = (row * (sections + 1) + col) * 2;
-        ctx.lineTo(points[i], points[i + 1]);
-      }
-      for (let col = sections; col >= 0; col--) {
-        const i = ((row + 1) * (sections + 1) + col) * 2;
-        ctx.lineTo(points[i], points[i + 1] + .8);
-      }
-      ctx.closePath();
-      ctx.fillStyle = pigment;
-      ctx.globalAlpha = .65 + .32 * Math.sin(Math.PI * row / strips);
-      ctx.fill();
-      const light = Math.max(ray, impact * .8);
-      if (light > .04) {
-        ctx.save();
-        ctx.translate((origin + (1 - impact) * .35) * 105, 0);
-        ctx.globalCompositeOperation = 'screen';
-        ctx.globalAlpha = light * (.25 + .7 * row / strips);
-        ctx.fillStyle = reflection;
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-    ctx.restore();
+    if (!sphere) return;
+    const density = Math.min(window.devicePixelRatio || 1, 900 / Math.max(1, cssWidth, cssHeight));
+    const width = Math.max(1, Math.round(cssWidth * density));
+    const height = Math.max(1, Math.round(cssHeight * density));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    sphere.draw(motion);
   }
 
-  function bandEnergy(bins: Uint8Array | null, hz: number, low: number, high: number) {
-    if (!bins) return 0;
-    const first = Math.ceil(low / hz);
-    const last = Math.min(bins.length, Math.ceil(high / hz));
-    let sum = 0;
-    for (let i = first; i < last; i++) sum += bins[i] ** 2;
-    return Math.sqrt(sum / Math.max(1, last - first)) / 255;
+  function advanceTouch(dt: number) {
+    if (!touching) return;
+    const damping = 9;
+    const decay = Math.exp(-damping * dt);
+    for (let i = 0; i < 3; i++) {
+      const travel = (velocity[i] + damping * displacement[i]) * dt;
+      displacement[i] = (displacement[i] + travel) * decay;
+      velocity[i] = (velocity[i] - damping * travel) * decay;
+    }
+    const length = Math.hypot(...displacement);
+    if (length < .0005 && Math.hypot(...velocity) < .005) {
+      resetTouch();
+      return;
+    }
+    const gain = 1 / Math.sqrt(1 + length * length);
+    for (let i = 0; i < 3; i++) touchOffset[i] = displacement[i] * gain;
+    motion.impact = length * gain;
   }
 
-  function frame() {
-    const now = performance.now();
-    const dt = Math.min(now - previous, 100) / 1000;
-    time += dt;
+  function resetTouch() {
+    touching = false;
+    motion.impact = 0;
+    displacement.fill(0);
+    velocity.fill(0);
+    touchOffset.fill(0);
+  }
+
+  function frame(now: number) {
+    animationFrame = 0;
+    if (now + 1 < nextPaint) {
+      animationFrame = requestAnimationFrame(frame);
+      return;
+    }
+    const target = props.paused ? 1 : 0;
+    const interval = 1000 / (props.playing || touching || motion.pauseMix !== target ? 60 : 30);
+    nextPaint = Math.max(now, Math.min(nextPaint + interval, now + interval));
+    const dt = Math.min(Math.max(0, now - previous), 40) / 1000;
     previous = now;
-    const bins = props.playing ? frequencyData() : null;
+    const decay = Math.exp(-8 * dt);
+    const distance = motion.pauseMix - target;
+    const travel = (pauseVelocity + 8 * distance) * dt;
+    motion.pauseMix = Math.min(1, Math.max(0, target + (distance + travel) * decay));
+    pauseVelocity = (pauseVelocity - 8 * travel) * decay;
+    if (Math.abs(motion.pauseMix - target) < .001 && Math.abs(pauseVelocity) < .009) {
+      motion.pauseMix = target;
+      pauseVelocity = 0;
+    }
+    const bins = props.playing && audio.volume > 0 && !audio.muted ? frequencyDecibels() : null;
     const hz = bins ? audioSampleRate() / (2 * bins.length) : 1;
-    const bass = bandEnergy(bins, hz, 40, 170);
-    const body = bandEnergy(bins, hz, 250, 1600);
-    const high = bandEnergy(bins, hz, 2800, 9500);
-    beatAge = Math.min(1, beatAge + dt / .62);
-    const attack = bass - bassFloor;
-    if (attack > .1 && beatAge > .65) {
-      beatAge = 0;
-      beatStrength = Math.min(1, attack * 3);
-
-    }
-    bassFloor += attack * (1 - Math.exp(-dt / .25));
-    const onset = Math.min(1, Math.max(0, high - trebleFloor - .04) * 5);
-    clickPhase += dt / .64;
-    if (clickPhase >= 1 && nextOrigin !== null) {
-      const overflow = clickPhase - 1;
-      startCycle(nextOrigin);
-      nextOrigin = null;
-      clickPhase = overflow;
-    }
-    clickPhase = Math.min(1, clickPhase);
-    impact = Math.sin(Math.PI * clickPhase);
-    ray += (onset - ray) * (1 - Math.exp(-dt / (onset > ray ? .07 : .22)));
-    trebleFloor += (high - trebleFloor) * (1 - Math.exp(-dt / .17));
-    pulse += (bass - pulse) * (1 - Math.exp(-dt / (bass > pulse ? .08 : .18)));
-    mid += (body - mid) * (1 - Math.exp(-dt / .15));
+    input.update(bins ? currentLevel() : 0, audio.volume, dt);
+    const bass = waveBand(bins, hz, 40, 170, input.gainDb);
+    const body = waveBand(bins, hz, 250, 1600, input.gainDb);
+    const high = waveBand(bins, hz, 2800, 9500, input.gainDb);
+    const air = waveBand(bins, hz, 5500, 13000, input.gainDb);
+    bassResponse.update(bass, input.level, dt);
+    const { pace, floor, onset, kick } = bassResponse;
+    pressure.update(bass, onset, dt, pace);
+    folds.update(body, Math.max(0, body - bodyFloor), dt, pace);
+    motion.kick = kick;
+    bodyFloor = follow(bodyFloor, body, dt, .32, .22);
+    const openness = Math.min(1, bass * (.33 + .60 * pace) + .40 * kick);
+    const trebleAttack = Math.max(0, high - trebleFloor - .012);
+    const airAttack = Math.max(0, air - airFloor - .008);
+    const glint = (.35 + .65 * pace) * Math.max(trebleAttack * 12, airAttack * 15);
+    motion.glint = follow(motion.glint, Math.min(1, glint), dt, .032, .23);
+    airFloor = follow(airFloor, air, dt, .19, .25);
+    motion.glintPhase += dt * (.16 + 1.8 * motion.glint + .72 * motion.kick + .4 * motion.impact);
+    const shimmer = Math.min(1, high * .52 + trebleAttack * 4.8);
+    advanceTouch(dt);
+    motion.high = follow(motion.high, shimmer, dt, .065, .34);
+    trebleFloor = follow(trebleFloor, high, dt, .22, .22);
+    motion.bass = follow(motion.bass, openness, dt, .10, .36);
+    motion.mid = follow(motion.mid, Math.min(1, body * (.64 + .91 * pace)), dt, .13, .28);
+    const spread = Math.min(1, Math.max(0, floor - .14) * (.53 + 1.20 * pace) + .18 * motion.mid);
+    motion.spread = follow(motion.spread, spread, dt, .40, .82);
+    const sustain = Math.max(0, floor - .65 * kick);
+    const breathScore = (.11 + motion.bass * .36 + motion.kick * 1.9) ** 2;
+    const twistScore = (motion.mid * 1.8 + motion.kick * motion.mid * .45) ** 2;
+    const driftScore = (sustain * 1.45 + high * 4.6 + motion.high * 1.8) ** 2;
+    const total = breathScore + twistScore + driftScore;
+    const blend = -Math.expm1(-dt / .72);
+    motion.foldMix += (twistScore / total - motion.foldMix) * blend;
+    motion.phase += dt * (.15 + .25 * motion.mid + pace * (1.20 + .50 * motion.bass) + .38 * kick);
     paint();
-    timer = window.setTimeout(frame, props.playing ? 32 : 48);
+    if (!props.paused || motion.pauseMix < 1) animationFrame = requestAnimationFrame(frame);
   }
 
   function sync() {
-    window.clearTimeout(timer);
-    if (visible && !document.hidden && props.animated && !reduced.matches) {
-      previous = performance.now();
-      frame();
-    } else {
-      pulse = mid = ray = trebleFloor = 0;
-      beatAge = 1;
-      bassFloor = 0;
-      clickPhase = 1; nextOrigin = null; impact = 0;
+    if (!visible || document.hidden || !sphere || !props.animated || reduced.matches) {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+      if (!visible || document.hidden || !sphere) return;
+      motion.pauseMix = props.paused ? 1 : 0;
+      pauseVelocity = 0;
+      resetTouch();
       paint();
+      return;
+    }
+    if (props.paused && motion.pauseMix === 1 && !animationFrame) {
+      paint();
+      return;
+    }
+    if (!animationFrame) {
+      previous = nextPaint = performance.now();
+      animationFrame = requestAnimationFrame(frame);
     }
   }
 
@@ -166,40 +222,71 @@ onMounted(() => {
   observer.observe(canvas);
   reduced.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  const stopPalette = watch(() => [ui.settings.waveEdgeColor, ui.settings.waveFoldColor, ui.settings.waveCoreColor], () => {
-
-    reflection = ctx.createLinearGradient(-38, 0, 38, 5);
-    reflection.addColorStop(0, '#ffdd7700');
-    reflection.addColorStop(.32, '#84ddff66');
-    reflection.addColorStop(.55, '#ffeabaff');
-    reflection.addColorStop(1, '#ffa25600');
-    pigment = ctx.createRadialGradient(-26, -30, 2, 1, 2, 106);
-    pigment.addColorStop(0, ui.settings.waveCoreColor);
-    pigment.addColorStop(.24, ui.settings.waveCoreColor);
-    pigment.addColorStop(.45, ui.settings.waveFoldColor);
-    pigment.addColorStop(.68, ui.settings.waveEdgeColor);
-    pigment.addColorStop(.86, '#241529');
-    pigment.addColorStop(1, ui.settings.waveEdgeColor);
+  function resize() {
+    cssWidth = canvas.clientWidth;
+    cssHeight = canvas.clientHeight;
     paint();
-  }, { immediate: true });
-  const stop = watch(() => [props.animated, props.playing], sync, { immediate: true });
+  }
+  let density = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  function densityChanged() {
+    density = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    density.addEventListener('change', densityChanged, { once: true });
+    resize();
+  }
+  density.addEventListener('change', densityChanged, { once: true });
+  const sizeObserver = new ResizeObserver(resize);
+  sizeObserver.observe(canvas);
+  window.addEventListener('resize', resize);
+  function lost(event: Event) {
+    event.preventDefault();
+    sphere = undefined;
+    fallback.value = true;
+    sync();
+  }
+  function restored() {
+    sphere = createWaveSphere(canvas);
+    fallback.value = !sphere;
+    sphere?.colors(colors.value);
+    sync();
+  }
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  const stopPalette = watch(colors, values => { sphere?.colors(values); paint(); }, { immediate: true });
+  const stop = watch(() => [props.animated, props.playing, props.paused], sync, { immediate: true });
   function touch(event: PointerEvent) {
-    if (!props.animated || reduced.matches || event.button !== 0) return;
+    if (!sphere || props.paused || !props.animated || reduced.matches || event.button !== 0) return;
     const bounds = canvas.getBoundingClientRect();
-    const position = Math.max(-1, Math.min(1, (event.clientX - bounds.left - bounds.width / 2) / (bounds.height * .38)));
-    if (clickPhase >= 1) startCycle(position);
-    else nextOrigin = position;
+    const radius = Math.max(1, Math.min(bounds.width, bounds.height) * .35);
+    const x = (event.clientX - bounds.left - bounds.width / 2) / radius;
+    const y = (bounds.top + bounds.height / 2 - event.clientY) / radius;
+    const distance = Math.hypot(x, y);
+    const rim = Math.max(1, distance / .985);
+    const z = Math.sqrt(1 - Math.min(distance, .985) ** 2);
+    const compression = Math.max(0, (displacement[0] * x + displacement[1] * y) / rim + displacement[2] * z);
+    const impulse = 27 / (1 + 2.5 * compression ** 2);
+    velocity[0] += impulse * x / rim;
+    velocity[1] += impulse * y / rim;
+    velocity[2] += impulse * z;
+    const limit = Math.max(1, Math.hypot(...velocity) / 43);
+    for (let i = 0; i < 3; i++) velocity[i] /= limit;
+    touching = true;
   }
   const host = canvas.parentElement;
   host?.addEventListener('pointerdown', touch);
   dispose = () => {
     host?.removeEventListener('pointerdown', touch);
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
+    sphere?.dispose();
     stopPalette();
     stop();
     observer.disconnect();
+    density.removeEventListener('change', densityChanged);
+    sizeObserver.disconnect();
+    window.removeEventListener('resize', resize);
     reduced.removeEventListener('change', sync);
     document.removeEventListener('visibilitychange', sync);
-    window.clearTimeout(timer);
+    cancelAnimationFrame(animationFrame);
   };
 });
 onUnmounted(() => dispose?.());
@@ -210,10 +297,16 @@ onUnmounted(() => dispose?.());
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 100%;
-  object-fit: contain;
+  width: min(100%, 490px);
   height: 96%;
   pointer-events: none;
-  filter: blur(3px);
 }
+.wave-still {
+  position: absolute; inset: 0; margin: auto; height: 67%; aspect-ratio: 1;
+  display: flex; justify-content: center; align-items: center; gap: 12%; pointer-events: none;
+}
+.wave-still::before { content: ''; position: absolute; inset: 0; border-radius: 49% 51% 46% 54%; background: var(--wave-dye); }
+.wave-still i { display: none; width: 23%; height: 82%; border-radius: 999px; background: var(--wave-dye); }
+.wave-still.paused::before { display: none; }
+.wave-still.paused i { display: block; }
 </style>

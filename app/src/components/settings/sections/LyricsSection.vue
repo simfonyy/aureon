@@ -27,6 +27,27 @@
       </div>
     </div>
 
+    <SettingToggle
+      :model-value="ui.settings.lyricsShowSourcePicker"
+      label="Выбор источника в плеере"
+      description="Показывать «Авто» и кнопки провайдеров над текстом песни."
+      @update:model-value="ui.set('lyricsShowSourcePicker', $event)"
+    />
+
+    <SettingToggle
+      label="Наклон текста и обложки"
+      description="Развернуть строки и карточку трека под углом в окне текста песни."
+      :model-value="ui.settings.lyricsPerspective"
+      @update:model-value="ui.set('lyricsPerspective', $event)"
+    />
+    <SettingToggle
+      label="Кнопки рядом с поиском"
+      description="Разместить панель управления в строке поиска по тексту."
+      :model-value="ui.settings.lyricsToolsInline"
+      @update:model-value="ui.set('lyricsToolsInline', $event)"
+    />
+    <LyricsToolOrder />
+    <ClipLyricsSettings />
     <div class="settings-subgroup-head">Шрифт и строки</div>
 
     <div class="setting-row">
@@ -267,6 +288,8 @@
 </template>
 
 <script setup lang="ts">
+import ClipLyricsSettings from "@/components/lyrics/ClipLyricsSettings.vue";
+import LyricsToolOrder from "@/components/lyrics/LyricsToolOrder.vue";
 import ExtraLyricsSources from "@/components/lyrics/ExtraLyricsSources.vue";
 import SettingSlider from "@/components/settings/SettingSlider.vue";
 import SettingToggle from "@/components/settings/SettingToggle.vue";

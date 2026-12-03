@@ -32,7 +32,8 @@
             {{ displayTitle }}<AiTag :show="isAiCurrent" />
           </div>
         </Transition>
-        <div class="mini-artist ellipsis" data-no-drag>
+        <div v-if="lyric" class="mini-lyric ellipsis" :title="lyric">{{ lyric }}</div>
+        <div v-else class="mini-artist ellipsis" data-no-drag>
           <Transition name="pb-swap" mode="out-in">
             <ArtistsLine
               v-if="player.current"
@@ -77,6 +78,7 @@
         />
       </div>
 
+      <MiniPinButton v-if="!preview" class="mini-btn mini-restore mini-pin" />
       <button
         type="button"
         class="mini-btn mini-restore"
@@ -205,10 +207,11 @@
             v-else-if="id === 'lyrics'"
             type="button"
             class="mini-btn"
-            :class="{ on: player.showLyrics, dim: !player.current }"
+            :class="{ on: ui.settings.miniLyricsVisible }"
+            :aria-pressed="ui.settings.miniLyricsVisible"
             data-no-drag
-            aria-label="Текст песни"
-            @click.stop="player.current && player.toggleLyrics()"
+            aria-label="Строка текста в мини-плеере"
+            @click.stop="ui.set('miniLyricsVisible', !ui.settings.miniLyricsVisible)"
           >
             <Icon name="lyrics" :size="15" />
             <q-tooltip>Текст песни</q-tooltip>
@@ -229,6 +232,7 @@ import AiTag from "@/components/AiTag.vue";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import VolumeControl from "@/components/player/VolumeControl.vue";
+import MiniPinButton from "@/components/player/MiniPinButton.vue";
 import { useVisualizer } from "@/composables/useVisualizer";
 import { formatDuration } from "@/lib/format";
 import { getCoverPalette, type CoverPalette } from "@/lib/coverPalette";
@@ -239,7 +243,7 @@ import { usePanelsStore } from "@/stores/panels";
 import { usePlayerStore } from "@/stores/player/index";
 import { useUiStore } from "@/stores/ui/index";
 
-const props = withDefaults(defineProps<{ preview?: boolean }>(), {
+const props = withDefaults(defineProps<{ preview?: boolean; lyric?: string }>(), {
   preview: false,
 });
 

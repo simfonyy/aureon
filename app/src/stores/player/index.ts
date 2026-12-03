@@ -116,6 +116,8 @@ interface PlayerState {
   waveSessionId: string | null;
   isWave: boolean;
   stationId: string | null;
+  stationSeeds: string[];
+  stationFilters?: string[];
   stationName: string | null;
   fetchingMore: boolean;
   seenIds: string[];
@@ -225,6 +227,8 @@ export const usePlayerStore = defineStore("player", {
       waveSessionId: null,
       isWave: false,
       stationId: null,
+      stationSeeds: [],
+      stationFilters: undefined,
       stationName: null,
       fetchingMore: false,
       seenIds: [],
@@ -466,6 +470,8 @@ export const usePlayerStore = defineStore("player", {
         progress: this.progress,
         isWave: this.isWave,
         stationId: this.stationId,
+        stationSeeds: this.stationSeeds,
+        stationFilters: this.stationFilters,
         stationName: this.stationName,
         waveBatchId: this.waveBatchId,
         savedAt: Date.now(),
@@ -487,6 +493,8 @@ export const usePlayerStore = defineStore("player", {
       this.index = data.index;
       this.isWave = data.isWave;
       this.stationId = data.stationId;
+      this.stationSeeds = data.stationSeeds ?? [];
+      this.stationFilters = data.stationFilters;
       this.stationName = data.stationName;
       this.waveBatchId = data.waveBatchId;
       this.seenIds = data.queue.map((t) => t.id).slice(-2000);
@@ -550,7 +558,7 @@ export const usePlayerStore = defineStore("player", {
       }
     },
 
-    async startWave(stationId?: string, stationName?: string, filters?: string[]) {
+    async startWave(stationId?: string, stationName?: string, filters?: string[], seeds: string[] = []) {
       const request = ++waveRequest;
       const autoplay = filters === undefined || !this.isWave || !this.current || this.isPlaying;
       this.loading = true;
@@ -575,7 +583,7 @@ export const usePlayerStore = defineStore("player", {
 
         for (let attempt = 0; attempt < 6 && fresh.length < 8; attempt++) {
           const res = await api.wave(
-            sessionId ? { station, sessionId, queue: delivered } : { station, filters },
+            sessionId ? { station, sessionId, queue: delivered } : { station, filters, seeds },
           );
           if (request !== waveRequest) return;
           if (res.radio_session_id) sessionId = res.radio_session_id;
@@ -608,6 +616,8 @@ export const usePlayerStore = defineStore("player", {
 
         this.playlistSource = null;
         this.stationId = station;
+        this.stationSeeds = seeds;
+        this.stationFilters = filters;
         if (stationName) this.stationName = stationName;
         else if (station === DEFAULT_STATION) this.stationName = "Моя волна";
         this.waveBatchId = batchId;
@@ -1294,7 +1304,7 @@ export const usePlayerStore = defineStore("player", {
         const res = await api.wave(
           this.waveSessionId
             ? { station, sessionId: this.waveSessionId, queue: this.queue.filter(t=>!isLibraryTrack(t.id)).map((t) => t.id) }
-            : { station },
+            : { station, seeds: this.stationSeeds, filters: this.stationFilters },
         );
         if (request !== waveRequest || session !== this.waveSessionId) return 0;
         if (res.radio_session_id) this.waveSessionId = res.radio_session_id;
@@ -1338,6 +1348,8 @@ export const usePlayerStore = defineStore("player", {
         this.stationName = personal
           ? "Моя волна"
           : `Волна по «${seed?.title ?? "плейлисту"}»`;
+        this.stationSeeds = [];
+        this.stationFilters = undefined;
         this.waveBatchId = res.batch_id ?? null;
         this.waveSessionId = res.radio_session_id ?? null;
         this.isWave = true;
@@ -1434,7 +1446,7 @@ export const usePlayerStore = defineStore("player", {
                   sessionId: this.waveSessionId,
                   queue: this.queue.filter(t=>!isLibraryTrack(t.id)).map((t) => t.id),
                 }
-              : { station },
+              : { station, seeds: this.stationSeeds, filters: this.stationFilters },
           );
           if (request !== waveRequest || session !== this.waveSessionId) return 0;
           if (res.radio_session_id) this.waveSessionId = res.radio_session_id;

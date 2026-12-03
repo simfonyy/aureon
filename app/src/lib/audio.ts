@@ -352,6 +352,15 @@ export function currentLevel(): number {
   return Math.sqrt(sum / levelBuffer.length);
 }
 
+let spectrumDb: Float32Array<ArrayBuffer> | null = null;
+
+export function frequencyDecibels(): Float32Array | null {
+  if (!ensureAnalyser() || !analyser) return null;
+  if (spectrumDb?.length !== analyser.frequencyBinCount) spectrumDb = new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatFrequencyData(spectrumDb);
+  return spectrumDb;
+}
+
 let gestureArmed = false;
 
 export function resumeOnGesture(run: () => void): void {

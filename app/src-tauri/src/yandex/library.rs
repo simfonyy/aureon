@@ -1,3 +1,6 @@
+use std::collections::{HashMap, HashSet};
+
+const LIKED_TRACK_BATCH_SIZE: usize = 100;
 use super::*;
 
 impl Yandex {
@@ -72,33 +75,58 @@ impl Yandex {
             .collect())
     }
 
+
+    async fn liked_entries(&self, uid: i64) -> Result<Vec<(String, Option<String>)>, String> {
+        let result = self.get_result(&format!("/users/{uid}/likes/tracks")).await?;
+        liked_entries(&result)
+    }
+
     pub async fn liked_ids(&self, uid: i64) -> Result<Vec<String>, String> {
-        let result = self
-            .get_result(&format!("/users/{uid}/likes/tracks"))
-            .await?;
-        Ok(result
-            .get("library")
-            .and_then(|l| l.get("tracks"))
-            .and_then(|t| t.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|x| x.get("id").map(val_to_id))
-                    .collect()
-            })
-            .unwrap_or_default())
+        Ok(self.liked_entries(uid).await?.into_iter().map(|(id, _)| id).collect())
     }
 
     pub async fn liked_tracks(&self, uid: i64) -> Result<Vec<TrackDto>, String> {
-        let ids = self.liked_ids(uid).await?;
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        let entries = self.liked_entries(uid).await?;
+        let mut tracks = Vec::with_capacity(entries.len());
+        for group in entries.chunks(LIKED_TRACK_BATCH_SIZE * 3) {
+            let batches: Vec<_> = group.chunks(LIKED_TRACK_BATCH_SIZE)
+                .map(|batch| self.load_liked_batch(batch))
+                .collect();
+            for batch in futures_util::future::try_join_all(batches).await? {
+                tracks.extend(batch);
+            }
         }
-        let joined = ids.iter().take(200).cloned().collect::<Vec<_>>().join(",");
-        let result = self
-            .get_result(&format!("/tracks?track-ids={joined}"))
-            .await?;
-        let list: Vec<YTrack> = serde_json::from_value(result).map_err(|e| e.to_string())?;
-        Ok(list.iter().map(map_track).collect())
+        Ok(tracks)
+    }
+
+    async fn load_liked_batch(&self, batch: &[(String, Option<String>)]) -> Result<Vec<TrackDto>, String> {
+        let ids: Vec<&str> = batch.iter().map(|(id, _)| id.as_str()).collect();
+        let mut tracks = self.load_track_metadata(&ids.join(",")).await?;
+        let missing: Vec<_> = batch.iter().filter_map(|(id, album)| {
+            if tracks.contains_key(id) {
+                return None;
+            }
+            album.as_ref().map(|album| format!("{id}:{album}"))
+        }).collect();
+        if !missing.is_empty() {
+            tracks.extend(self.load_track_metadata(&missing.join(",")).await?);
+        }
+        Ok(batch.iter().filter_map(|(id, _)| tracks.remove(id)).collect())
+    }
+
+    async fn load_track_metadata(&self, ids: &str) -> Result<HashMap<String, TrackDto>, String> {
+        let result = self.get_result(&format!("/tracks?track-ids={}", urlencode(ids))).await?;
+        let rows = result.as_array().ok_or("Не удалось прочитать понравившиеся треки")?;
+        Ok(rows.iter()
+            .filter_map(|row| serde_json::from_value::<YTrack>(row.clone()).ok())
+            .map(|track| map_track(&track))
+            .filter_map(|mut track| {
+                let id = track.id.split(':').next()?.to_owned();
+                if id.is_empty() { return None; }
+                track.id = id.clone();
+                Some((id, track))
+            })
+            .collect())
     }
 
     pub async fn playlists(&self, uid: i64) -> Result<Vec<PlaylistDto>, String> {
@@ -390,5 +418,47 @@ impl Yandex {
         let target = if to > from { to } else { to };
         self.playlist_insert(uid, kind, target, track_id, album_id)
             .await
+    }
+}
+
+
+fn liked_entries(result: &serde_json::Value) -> Result<Vec<(String, Option<String>)>, String> {
+    let rows = result.pointer("/library/tracks")
+        .and_then(|tracks| tracks.as_array())
+        .ok_or("Не удалось прочитать список лайков Яндекс Музыки")?;
+    let mut seen = HashSet::new();
+    Ok(rows.iter().filter_map(|row| {
+        let id = val_to_id(row.get("id")?);
+        let (track, suffix) = id.split_once(':').map_or((id.as_str(), None), |(track, album)| (track, Some(album)));
+        if !catalog_id(track) || !seen.insert(track.to_owned()) {
+            return None;
+        }
+        let album = row.get("albumId").map(val_to_id)
+            .filter(|id| catalog_id(id))
+            .or_else(|| suffix.filter(|id| catalog_id(id)).map(str::to_owned));
+        Some((track.to_owned(), album))
+    }).collect())
+}
+
+fn catalog_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn liked_entries_keep_the_full_playlist_order_and_album_ids() {
+        let mut rows: Vec<_> = (1..=411).rev().map(|id| json!({"id":id,"albumId":24})).collect();
+        rows.push(json!({"id":"12:47"}));
+        rows.push(json!({"id":"912:47"}));
+        rows.push(json!({"id":null}));
+        let entries = liked_entries(&json!({"library":{"tracks":rows}})).unwrap();
+        assert_eq!(entries.len(), 412);
+        assert_eq!(entries[0], ("411".into(), Some("24".into())));
+        assert_eq!(entries[200].0, "211");
+        assert_eq!(entries[411], ("912".into(), Some("47".into())));
     }
 }

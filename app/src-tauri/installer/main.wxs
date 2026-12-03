@@ -12,6 +12,13 @@
     <?error Unsupported value of sys.BUILDARCH=$(sys.BUILDARCH)?>
 <?endif?>
 
+<?if "{{bundle_id}}" = "app.aureon.v2-preview" ?>
+    <?define Preview = "yes" ?>
+    <?define InstallRegistryKey = "Software\Aureon\PreviewMSI" ?>
+<?else?>
+    <?define InstallRegistryKey = "Software\Nightlezz\MusicMSI" ?>
+<?endif?>
+
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
     <Product
             Id="*"
@@ -45,6 +52,16 @@
             <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="!(loc.DowngradeErrorMessage)" AllowSameVersionUpgrades="yes" />
         {{/if}}
 
+        <?ifdef Preview ?>
+        <Upgrade Id="DE28E733-C036-4C12-B108-332E00580DF7">
+            <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Property="AUREONSTABLE" OnlyDetect="yes"/>
+        </Upgrade>
+        <Upgrade Id="FE612AD8-1768-4578-A22B-6B15580C5F1D">
+            <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Property="OLDPREVIEWS"/>
+        </Upgrade>
+        <SetProperty Id="OLDPREVIEWS" Value="[AUREON_EMPTY]" After="FindRelatedProducts" Sequence="both">AUREONSTABLE AND OLDPREVIEWS</SetProperty>
+        <?endif?>
+
         <InstallExecuteSequence>
             <RemoveShortcuts>Installed AND NOT UPGRADINGPRODUCTCODE</RemoveShortcuts>
         </InstallExecuteSequence>
@@ -77,8 +94,10 @@
 
 
         <Property Id="INSTALLDIR">
+          <?ifndef Preview ?>
           <RegistrySearch Id="NightlezzPreviousBrandDir" Root="HKCU" Key="Software\Nightlezz Devs\Nightlezz Devs" Name="InstallDir" Type="raw" Win64="yes" />
           <RegistrySearch Id="NightlezzLegacyMsiDir" Root="HKCU" Key="Software\Nightlezz\MusicMSI" Name="InstallDirectory" Type="raw" Win64="yes" />
+          <?endif?>
 
           <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\\{{manufacturer}}\\{{product_name}}" Type="raw" />
 
@@ -117,18 +136,26 @@
         <Directory Id="TARGETDIR" Name="SourceDir">
             <Directory Id="DesktopFolder" Name="Desktop">
                 <Component Id="ApplicationShortcutDesktop" Guid="*">
-                    <Shortcut Id="ApplicationDesktopShortcut" Name="{{product_name}}" Description="Runs {{product_name}}" Target="[!Path]" WorkingDirectory="INSTALLDIR" />
+                    <Shortcut Id="ApplicationDesktopShortcut" Name="{{product_name}}" Description="Runs {{product_name}}" Target="[!Path]" WorkingDirectory="INSTALLDIR" Icon="ProductIcon">
+                        <ShortcutProperty Id="DesktopAppId" Key="System.AppUserModel.ID" Value="{{bundle_id}}"/>
+                    </Shortcut>
+                    <?ifdef Preview ?>
+                    <RemoveFile Id="OldPreviewDesktopLink" Name="Aureon V2 Preview.lnk" On="install"/>
+                    <?endif?>
                     <RemoveFolder Id="DesktopFolder" On="uninstall" />
                     <RegistryValue Root="HKCU" Key="Software\\{{manufacturer}}\\{{product_name}}" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
                 </Component>
             </Directory>
             <Directory Id="LocalAppDataFolder">
                 <Directory Id="NightlezzPrograms" Name="Programs">
-                    <Directory Id="INSTALLDIR" Name="Aureon"/>
+                    <Directory Id="INSTALLDIR" Name="{{product_name}}"/>
                 </Directory>
             </Directory>
             <Directory Id="ProgramMenuFolder">
                 <Directory Id="ApplicationProgramsFolder" Name="{{product_name}}"/>
+                <?ifdef Preview ?>
+                <Directory Id="PreviousPreviewMenu" Name="Aureon V2 Preview"/>
+                <?endif?>
             </Directory>
         </Directory>
 
@@ -155,7 +182,7 @@
             </Component>
             <Component Id="Path" Guid="{{path_component_guid}}" Win64="$(var.Win64)">
                 <File Id="Path" Source="{{main_binary_path}}" Checksum="yes"/>
-                <RegistryValue Root="HKCU" Key="Software\Nightlezz\MusicMSI" Name="Executable" Type="string" Value="[!Path]" KeyPath="yes"/>
+                <RegistryValue Root="HKCU" Key="$(var.InstallRegistryKey)" Name="Executable" Type="string" Value="[!Path]" KeyPath="yes"/>
                 {{#each file_associations as |association| ~}}
                 {{#each association.ext as |ext| ~}}
                 <ProgId Id="{{../../product_name}}.{{ext}}" Advertise="yes" Description="{{association.description}}">
@@ -205,6 +232,10 @@
 
         <DirectoryRef Id="ApplicationProgramsFolder">
             <Component Id="ApplicationShortcut" Guid="*">
+                <?ifdef Preview ?>
+                <RemoveFile Id="OldPreviewMenuLink" Name="Aureon V2 Preview.lnk" Directory="PreviousPreviewMenu" On="install"/>
+                <RemoveFolder Id="OldPreviewMenuFolder" Directory="PreviousPreviewMenu" On="install"/>
+                <?endif?>
                 <Shortcut Id="ApplicationStartMenuShortcut"
                     Name="{{product_name}}"
                     Description="Runs {{product_name}}"

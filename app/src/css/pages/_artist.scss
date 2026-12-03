@@ -51,6 +51,11 @@
 }
 
 .artist-head {
+  align-items: center;
+  gap: clamp(18px, 4vw, 56px);
+  .head-title { font-size: clamp(32px, 5vw, 74px); letter-spacing: -.052em; line-height: 1.02; }
+  .head-cover { width: clamp(100px, 19vw, 246px); height: auto; aspect-ratio: 1; border-radius: 50%; }
+  .head-actions .btn-solid { border-radius: 999px; }
   overflow: hidden;
   max-height: 520px;
   transition:

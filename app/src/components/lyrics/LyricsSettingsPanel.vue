@@ -1,12 +1,19 @@
 <template>
-  <div class="lyrics-settings" @click.stop>
+  <div id="lyrics-view-settings" class="lyrics-settings" role="region" aria-labelledby="lyrics-view-heading" @click.stop>
     <div class="lset-head">
-      <div class="lset-title">Вид текста</div>
+      <h2 id="lyrics-view-heading" class="lset-title">Вид текста</h2>
       <button type="button" class="lset-reset" @click="ui.resetLyrics()">
         Сбросить
       </button>
     </div>
 
+    <div class="lset-quick">
+      <button type="button" class="lset-switch" :class="{ on: s.lyricsPerspective }"
+        role="switch" :aria-checked="s.lyricsPerspective" @click="ui.set('lyricsPerspective', !s.lyricsPerspective)">
+        <span>Наклон текста и обложки</span><span class="lset-track" aria-hidden="true"><i /></span>
+      </button>
+    </div>
+    <ClipLyricsSettings />
     <section v-if="timingOffset !== null" class="lset-group" aria-label="Сдвиг текста">
       <div class="lset-timing-heading">
         <div class="lset-group-head">Сдвиг текста</div>
@@ -259,6 +266,29 @@
       <button
         type="button"
         class="lset-switch"
+        :class="{ on: s.lyricsToolsInline }"
+        :aria-pressed="s.lyricsToolsInline"
+        @click="ui.set('lyricsToolsInline', !s.lyricsToolsInline)"
+      >
+        <span>Кнопки рядом с поиском</span>
+        <span class="lset-track"><i /></span>
+      </button>
+      <LyricsToolOrder />
+
+      <button
+        type="button"
+        class="lset-switch"
+        :class="{ on: s.lyricsShowSourcePicker }"
+        :aria-pressed="s.lyricsShowSourcePicker"
+        @click="ui.set('lyricsShowSourcePicker', !s.lyricsShowSourcePicker)"
+      >
+        <span>Выбор источника в плеере</span>
+        <span class="lset-track"><i /></span>
+      </button>
+
+      <button
+        type="button"
+        class="lset-switch"
         :class="{ on: s.lyricsGlow }"
         @click="ui.set('lyricsGlow', !s.lyricsGlow)"
       >
@@ -374,6 +404,8 @@
 </template>
 
 <script setup lang="ts">
+import ClipLyricsSettings from "./ClipLyricsSettings.vue";
+import LyricsToolOrder from "./LyricsToolOrder.vue";
 import { MAX_MUSIC_VIDEO_BLUR } from "@/stores/ui/defaults";
 import ExtraLyricsSources from "@/components/lyrics/ExtraLyricsSources.vue";
 import { computed, ref, watch } from "vue";

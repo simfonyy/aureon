@@ -48,6 +48,7 @@ export async function syncDiscordPresence(
 ): Promise<string | null> {
   const settings = useUiStore().settings;
   const track = context.isPlaying ? context.track : null;
+  const pausedTrack = context.isPlaying ? null : context.track;
   const clientId = settings.discordClientId.trim() || DEFAULT_DISCORD_CLIENT_ID;
 
   if (!settings.discordEnabled) {
@@ -63,7 +64,7 @@ export async function syncDiscordPresence(
     applicationId: clientId,
     idle: !track,
     statusDisplayType: statusDisplayTypes.app,
-    details: context.track && !track ? "На паузе" : "",
+    details: pausedTrack ? "На паузе" : "",
     state: "",
     album: "",
     coverUrl: null,
@@ -77,6 +78,12 @@ export async function syncDiscordPresence(
     partyMax: null,
   };
 
+  if (pausedTrack) {
+    const artists = pausedTrack.artists.map(artist => artist.name.trim()).filter(Boolean).join(", ");
+    const caption = [pausedTrack.title.trim(), artists].filter(Boolean).join(" — ");
+    if (caption) payload.state = clampLine(caption, "");
+  }
+
   if (track) {
     const artists = track.artists.map(item => item.name).filter(name => name.trim()).join(", ");
     const statusTitle = settings.discordStatusTitle;
@@ -86,9 +93,30 @@ export async function syncDiscordPresence(
     if (statusTitle === "artist" && !artists) payload.statusDisplayType = statusDisplayTypes.app;
     if (statusTitle === "track" && !track.title.trim()) payload.statusDisplayType = statusDisplayTypes.app;
 
-    payload.album = clampLine(track.album_title || track.title, track.title);
+    const albumTitle = track.album_title?.trim();
+    if (albumTitle && albumTitle.toLowerCase() !== track.title.trim().toLowerCase()) {
+      payload.album = clampLine(albumTitle, "");
+    }
     payload.coverUrl = settings.discordShowArtwork && !track.id.startsWith("local:") ? normalizeCover(track.cover_url) : null;
     payload.trackUrl = musicTrackUrl(track.id) ?? "";
+    if (payload.trackUrl) {
+      const artistId = track.artists[0]?.id;
+      const albumId = track.album_id && /^[1-9]\d{0,19}$/.test(track.album_id)
+        ? track.album_id
+        : /^[1-9]\d{0,19}:([1-9]\d{0,19})$/.exec(track.id)?.[1];
+      const links = {
+        title: payload.trackUrl,
+        artist: artistId && /^\d+$/.test(artistId) ? "https://music.yandex.ru/artist/" + artistId : undefined,
+        album: albumId ? "https://music.yandex.ru/album/" + albumId : undefined,
+      };
+      const linkFor = (format: string) => {
+        const field = format.match(/\{(title|artist|album)\}/)?.[1] as keyof typeof links | undefined;
+        return field && links[field];
+      };
+      payload.detailsUrl = statusTitle === "track" ? links.title : linkFor(settings.discordDetails);
+      payload.stateUrl = statusTitle === "artist" ? links.artist : linkFor(settings.discordState);
+      payload.albumUrl = links.album;
+    }
     payload.buttonLabel = settings.discordButtonLabel.trim();
 
     const duration = context.duration || (track.duration_ms ?? 0) / 1000;

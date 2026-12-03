@@ -62,7 +62,7 @@ html[data-appearance] {
   .matte-sample > i { background: var(--surface-2); }
   .matte-sample b { background: var(--fg-dim); }
   .matte-sample span { background: var(--fg-faint); }
-  .lyrics-tabs, .lyrics-search, .lyrics-queue, .lyrics-artwork { background: var(--surface); backdrop-filter: none; box-shadow: none; border-color: var(--line); }
+  .lyrics-queue, .lyrics-artwork { background: var(--surface); backdrop-filter: none; box-shadow: none; border-color: var(--line); }
   .lyrics-tabs button.active { background: var(--surface-2); border-color: var(--line); box-shadow: none; color: var(--fg); }
   .lyrics-wrap .lyrics-artwork { padding: 0; border: 0; border-radius: 16px; }
   .lyrics-wrap .lyric-line.on { text-shadow: none; }

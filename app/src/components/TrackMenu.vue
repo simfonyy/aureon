@@ -237,21 +237,21 @@
   </q-dialog>
 
   <q-dialog v-model="info">
-    <div class="info-card">
-      <div class="row items-start no-wrap" style="gap: 12px">
-        <div
-          class="col row items-center no-wrap"
-          style="gap: 7px; min-width: 0"
-        >
-          <span class="info-title ellipsis">{{
-            details?.title || track.title
-          }}</span>
+    <div class="info-card track-sheet">
+      <header class="track-sheet-head">
+        <div class="cover track-sheet-art">
+          <img v-if="track.cover_url" :src="track.cover_url" alt="" />
+          <Icon v-else name="note" :size="28" />
+        </div>
+        <div class="track-sheet-heading">
+          <h2>{{ details?.title || track.title }}</h2>
+          <p>{{ artistNames(track.artists) }}</p>
           <Icon v-if="details?.explicit" name="info" :size="16" class="faint" />
         </div>
-        <div class="icon-btn round" v-close-popup>
+        <button type="button" class="icon-btn round" aria-label="Закрыть" v-close-popup>
           <Icon name="close" :size="16" />
-        </div>
-      </div>
+        </button>
+      </header>
 
       <div v-if="loading" class="row justify-center q-py-xl">
         <q-spinner size="22px" color="grey-6" />
@@ -518,3 +518,15 @@ onMounted(() => {
   }
 });
 </script>
+
+<style scoped>
+.track-sheet { width: min(460px, 94vw); border-radius: 22px; }
+.track-sheet-head { display: flex; align-items: center; gap: 16px; }
+.track-sheet-art { flex: 0 0 76px; height: 76px; border-radius: 11px; }
+.track-sheet-heading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.track-sheet-heading h2 { margin: 0; font-size: 23px; font-weight: 700; line-height: 1.12; letter-spacing: -.035em; }
+.track-sheet-heading p { margin: 6px 0 0; font-size: 14px; color: var(--fg-dim); }
+.track-sheet-head > button { align-self: flex-start; }
+.track-sheet .info-list { gap: 0; }
+.track-sheet .info-row { padding: 10px 0; border-top: 1px solid var(--line); }
+</style>

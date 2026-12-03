@@ -9,6 +9,7 @@ import {
   DEFAULT_DISCORD_CLIENT_ID,
   MAX_MUSIC_VIDEO_BLUR,
   defaultInterfaceSettings,
+  lyricsToolOrder,
 } from "./defaults";
 import type {
   MiniButtonId,
@@ -84,6 +85,9 @@ function load(): InterfaceSettings {
       if (!/^#[a-f0-9]{6}$/i.test(merged[key])) merged[key] = defaultInterfaceSettings[key];
     }
     merged.backgroundMode = restoreBackgroundMode(saved);
+    if (!["top", "middle", "bottom"].includes(merged.clipLyricsPosition)) merged.clipLyricsPosition = "middle";
+    if (!["inherit", "sans", "serif", "mono"].includes(merged.clipLyricsFont)) merged.clipLyricsFont = "inherit";
+    merged.clipLyricsSize = Math.min(60, Math.max(16, Math.round(merged.clipLyricsSize)));
     if (merged.theme !== 'custom' && !Object.hasOwn(themePalettes, merged.theme)) merged.theme = defaultInterfaceSettings.theme;
     if (!['css','webgl'].includes(merged.metalRenderer)) merged.metalRenderer='css';
     if (!['maximum','balanced','optimized'].includes(merged.metalQuality)) merged.metalQuality='balanced';
@@ -109,6 +113,7 @@ function load(): InterfaceSettings {
     } as MiniButtonSlots;
     merged.playerOrder = sanitizeOrder(merged.playerOrder, playerButtonOrder);
     merged.miniOrder = sanitizeOrder(merged.miniOrder, miniButtonOrder);
+    merged.lyricsToolOrder = sanitizeOrder(merged.lyricsToolOrder, lyricsToolOrder);
     merged.playerEditMode = false;
     merged.playerButtons.play = "center";
     merged.miniButtons.play = true;
@@ -297,6 +302,9 @@ export const useUiStore = defineStore("ui", {
       this.settings.miniVisualizer = d.miniVisualizer;
       this.settings.miniHoverControls = d.miniHoverControls;
       this.settings.miniWidth = d.miniWidth;
+      this.settings.miniPinned = d.miniPinned;
+      this.settings.miniPinAllWindows = d.miniPinAllWindows;
+      this.settings.miniLyricsVisible = d.miniLyricsVisible;
       this.settings.miniHeight = d.miniHeight;
       this.apply();
     },
@@ -326,6 +334,13 @@ export const useUiStore = defineStore("ui", {
       this.settings.lyricsHighlight = d.lyricsHighlight;
       this.settings.lyricsGlow = d.lyricsGlow;
       this.settings.lyricsShowArtwork = d.lyricsShowArtwork;
+      this.settings.lyricsPerspective = d.lyricsPerspective;
+      this.settings.lyricsToolsInline = d.lyricsToolsInline;
+      this.settings.lyricsToolOrder = [...lyricsToolOrder];
+      this.settings.lyricsShowSourcePicker = d.lyricsShowSourcePicker;
+      this.settings.clipLyricsPosition = d.clipLyricsPosition;
+      this.settings.clipLyricsSize = d.clipLyricsSize;
+      this.settings.clipLyricsFont = d.clipLyricsFont;
       this.settings.lyricsMotion = d.lyricsMotion;
       this.settings.lyricsFxEnabled = d.lyricsFxEnabled;
       this.settings.lyricsShowCredits = d.lyricsShowCredits;

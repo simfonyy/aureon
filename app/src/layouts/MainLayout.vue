@@ -463,9 +463,9 @@
       <PlayerBar />
     </q-footer>
 
-    <MiniScreenDock v-if="!phoneLayout && panels.mini && !panels.hidden">
-      <CassetteMiniPlayer v-if="creative.miniSkin === 'cassette'" />
-      <MiniPlayer v-else />
+    <MiniScreenDock v-if="!phoneLayout && panels.mini && !panels.hidden" v-slot="{ lyric }">
+      <CassetteMiniPlayer v-if="creative.miniSkin === 'cassette'" :lyric="lyric" />
+      <MiniPlayer v-else :lyric="lyric" />
     </MiniScreenDock>
 
     <TogetherDock v-if="!phoneLayout" />
@@ -683,8 +683,7 @@ const lyricsClipReady = ref(false);
 watch(() => [lyricsVisible.value, player.current?.id] as const, () => { lyricsClipReady.value = false; }, { flush: 'sync' });
 
 const showDesktopDrawers = computed(() => !phoneLayout && !panels.hidden && !panels.mini
-  && !player.fullscreen && !(lyricsVisible.value && (player.lyricsFullscreen
-    || (ui.settings.musicVideoBackground && lyricsClipReady.value))));
+  && !player.fullscreen && !lyricsVisible.value);
 watch(showDesktopDrawers, visible => { if (!visible) closeSidebar(); });
 
 function guardFooterDuringPlayerOverlay() {
@@ -713,7 +712,7 @@ const lyricsBox = computed(() => {
   if (lyricsClipReady.value && ui.settings.musicVideoBackground) {
     return { top: "0px", bottom: "0px", left: "0px", right: "0px" };
   }
-  return { top: "40px", bottom: "77px", left: `${railWidth}px`, right: rightPanel.value ? "300px" : "0px" };
+  return { top: "40px", bottom: "77px", left: "0px", right: "0px" };
 });
 
 const nav = [
@@ -918,6 +917,9 @@ onMounted(() => {
     },
     onShown: () => {
       panels.hidden = false;
+    },
+    onMiniDetached: () => {
+      panels.miniPinned = false;
     },
   });
 });

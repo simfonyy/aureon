@@ -1,12 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::Manager;
 
 const SERVICE: &str = "ru.nightlezz.aureon.listenbrainz";
 #[derive(Default, Serialize, Deserialize)]
 pub struct Connection { pub user_name: String, pub enabled: bool }
 fn entry() -> Result<keyring::Entry, String> { keyring::Entry::new(SERVICE, "token").map_err(|_| "Не удалось открыть хранилище ключей".into()) }
-fn path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> { Ok(app.path().app_data_dir().map_err(|e|e.to_string())?.join("listenbrainz.json")) }
+fn path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> { Ok(crate::profile::data_dir(app).map_err(|e|e.to_string())?.join("listenbrainz.json")) }
 fn config(app: &tauri::AppHandle) -> Connection { path(app).ok().and_then(|p|std::fs::read(p).ok()).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default() }
 fn save(app: &tauri::AppHandle, value: &Connection) -> Result<(), String> { let p=path(app)?;std::fs::create_dir_all(p.parent().unwrap()).map_err(|e|e.to_string())?;std::fs::write(p,serde_json::to_vec(value).unwrap()).map_err(|e|e.to_string()) }
 fn client() -> Result<reqwest::Client, String> { reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent(concat!("Aureon/", env!("CARGO_PKG_VERSION"))).build().map_err(|_|"Не удалось подключиться к ListenBrainz".into()) }

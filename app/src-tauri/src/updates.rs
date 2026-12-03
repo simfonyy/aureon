@@ -143,7 +143,10 @@ fn valid_asset(asset: &Asset, tag: &str, name: &str) -> bool {
         && asset.browser_download_url == format!("{REPOSITORY}/releases/download/{tag}/{name}")
 }
 
-fn selected_asset(release: &Release) -> Option<&Asset> {
+fn selected_asset<'a>(release: &'a Release, identifier: &str) -> Option<&'a Asset> {
+    if identifier.ends_with("v2-preview") {
+        return None;
+    }
     let name = package_name(
         &release.tag_name,
         std::env::consts::OS,
@@ -160,11 +163,11 @@ fn selected_asset(release: &Release) -> Option<&Asset> {
 }
 
 #[tauri::command]
-pub async fn check_update() -> Result<Option<Update>, String> {
+pub async fn check_update(app: tauri::AppHandle) -> Result<Option<Update>, String> {
     let Some(release) = latest().await? else {
         return Ok(None);
     };
-    let asset = selected_asset(&release);
+    let asset = selected_asset(&release, &app.config().identifier);
     #[cfg(windows)]
     let asset = asset.filter(|package| !cfg!(debug_assertions) && signature_asset(&release, package).is_some());
     Ok(Some(Update {
@@ -230,14 +233,14 @@ pub async fn download_update(
     if version(&requested_version) != version(&release.tag_name) {
         return Err("Вышла другая версия. Проверьте обновления ещё раз.".into());
     }
-    let asset = selected_asset(&release).ok_or("Пакет для этой системы пока не опубликован.")?;
+    let asset = selected_asset(&release, &app.config().identifier).ok_or("Пакет для этой версии Aureon пока не опубликован.")?;
     #[cfg(windows)]
     {
         if cfg!(debug_assertions) { return Err("Автообновление доступно в релизной сборке.".into()); }
         authenticate(&release, asset).await?;
     }
     let folder = if cfg!(target_os = "windows") {
-        app.path().app_cache_dir()
+        crate::profile::cache_dir(&app)
     } else {
         app.path().download_dir()
     }
