@@ -45,6 +45,7 @@ async function fixture(t, resolveStream = async id => stream(id)) {
   const noop = () => {};
   const bindings = {
     defineStore, watch, audio, isLibraryTrack: () => false,
+    primeAudio() {}, usePrimedAudio: () => false, useRecentMusicStore: () => ({ accountKey: "" }),
     bindMediaSession: noop, Notify: { create: value => notifications.push(value) },
     api: { stream: resolveStream }, convertFileSrc: value => value,
     cancelFade: noop, currentLevel: () => 0, ensureAnalyser: noop, fadeIn: async () => {}, fadeOut: async () => {}, fadeTo: async () => {},

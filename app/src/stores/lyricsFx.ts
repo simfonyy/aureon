@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { invoke } from '@tauri-apps/api/core';
-import { audio } from '@/lib/audio';
+import { audio, playbackEvents } from '@/lib/audio';
 import { lineWords } from '@/lib/karaoke';
 import { analyzeTrackMusic } from '@/lib/lyricsFx/music';
 import { fingerprint, planAccents, sourceFingerprint, type FxCandidate, type FxDocument } from '@/lib/lyricsFx/planner';
@@ -20,7 +20,7 @@ export const useLyricsFxStore=defineStore('lyricsFx',()=>{
   const updateMotion=()=>{reducedMotion.value=reduced.matches};
   const updateSource=()=>{sourceUrl.value=audio.currentSrc || audio.src};
   reduced.addEventListener('change',updateMotion);
-  audio.addEventListener('loadstart',updateSource);audio.addEventListener('loadedmetadata',updateSource);audio.addEventListener('emptied',updateSource);
+  playbackEvents.addEventListener('playing',updateSource);playbackEvents.addEventListener('loadstart',updateSource);playbackEvents.addEventListener('loadedmetadata',updateSource);playbackEvents.addEventListener('emptied',updateSource);
   const enabled=computed(()=>ui.settings.lyricsFxEnabled && ui.settings.lyricsMotion && ui.settings.animations && !reducedMotion.value);
   const sourceKey=computed(()=>`${player.current?.id??''}|${player.currentSource??''}|${player.currentCodec??''}|${player.censorReplaced?'replacement':'original'}|${sourceFingerprint(sourceUrl.value)}`);
   const document=computed<FxDocument>(()=>{
@@ -68,6 +68,6 @@ export const useLyricsFxStore=defineStore('lyricsFx',()=>{
       finally { if(current===generation){nativeBusy=false;abort=null} }
     },250);
   },{immediate:true});
-  onScopeDispose(()=>{cancel();reduced.removeEventListener('change',updateMotion);audio.removeEventListener('loadstart',updateSource);audio.removeEventListener('loadedmetadata',updateSource);audio.removeEventListener('emptied',updateSource)});
+  onScopeDispose(()=>{cancel();reduced.removeEventListener('change',updateMotion);playbackEvents.removeEventListener('playing',updateSource);playbackEvents.removeEventListener('loadstart',updateSource);playbackEvents.removeEventListener('loadedmetadata',updateSource);playbackEvents.removeEventListener('emptied',updateSource)});
   return {events,status,enabled,sourceKey,document};
 });

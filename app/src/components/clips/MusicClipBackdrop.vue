@@ -14,7 +14,7 @@ import { api } from '@/api/client';
 import { clipsForTrack, hasMusicClips, musicTrackId } from '@/lib/musicClips';
 import { attachMusicClip } from '@/lib/musicClipPlayback';
 import { createMusicClipSynchronizer } from '@/lib/musicClipSync';
-import { audio } from '@/lib/audio';
+import { audio, playbackEvents } from '@/lib/audio';
 import { clipAlignmentCache, CLIP_ALIGNMENT_ERROR } from '@/lib/clipAlignment';
 
 const props = withDefaults(defineProps<{
@@ -232,12 +232,12 @@ function audioStateChanged(event: Event) {
 }
 onMounted(() => {
   document.addEventListener('visibilitychange', visibilityChanged);
-  for (const name of audioEvents) audio.addEventListener(name, audioStateChanged);
+  for (const name of audioEvents) playbackEvents.addEventListener(name, audioStateChanged);
 });
 onBeforeUnmount(() => {
   disposed = true;
   document.removeEventListener('visibilitychange', visibilityChanged);
-  for (const name of audioEvents) audio.removeEventListener(name, audioStateChanged);
+  for (const name of audioEvents) playbackEvents.removeEventListener(name, audioStateChanged);
   stop();
 });
 </script>

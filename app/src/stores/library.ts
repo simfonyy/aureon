@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import type { AlbumPage, Playlist, Track } from "@/api/types";
 import { askText } from "@/lib/dialogs";
 import { musicTrackId } from "@/lib/musicClips";
+import { readCache, writeCache } from "@/lib/cache";
 import { useAuthStore } from "./auth";
 
 export interface LikedAlbum {
@@ -18,6 +19,9 @@ export interface LikedAlbum {
 }
 
 interface LibraryState {
+  libraryUid: number | null;
+  libraryRequest: number;
+  changedRatings: Record<string, "liked" | "disliked" | "neutral">;
   likedIds: string[];
   dislikedIds: string[];
   membership: Record<number, string[]>;
@@ -32,6 +36,8 @@ interface LibraryState {
   hidden: number[];
   loading: boolean;
 }
+
+function ratingId(id: string) { return musicTrackId(id) ?? id; }
 
 const PIN_KEY = "mashiro.pinned";
 const HOME_PIN_KEY = "mashiro.homePinnedOrder";
@@ -99,6 +105,9 @@ function notifyError(e: unknown, fallback: string) {
 
 export const useLibraryStore = defineStore("library", {
   state: (): LibraryState => ({
+    libraryUid: null,
+    libraryRequest: 0,
+    changedRatings: {},
     likedIds: [],
     dislikedIds: [],
     membership: {},
@@ -115,8 +124,8 @@ export const useLibraryStore = defineStore("library", {
   }),
 
   getters: {
-    liked: (s) => (id: string) => s.likedIds.includes(id),
-    disliked: (s) => (id: string) => s.dislikedIds.includes(String(id)),
+    liked: (s) => (id: string) => s.likedIds.includes(ratingId(id)),
+    disliked: (s) => (id: string) => s.dislikedIds.includes(ratingId(String(id))),
     inPlaylist: (s) => (kind: number, trackId: string) =>
       (s.membership[Number(kind)] || []).includes(String(trackId)),
     playlistsWithTrack: (s) => (trackId: string) =>
@@ -151,18 +160,51 @@ export const useLibraryStore = defineStore("library", {
 
   actions: {
     async init() {
-      if (this.loading) return;
+      const auth = useAuthStore();
+      const uid = auth.profile?.uid ?? null;
+      if (this.loading && this.libraryUid === uid) return;
+      const request = ++this.libraryRequest;
+      if (this.libraryUid !== uid) {
+        this.libraryUid = uid;
+        const saved = uid ? readCache<{ liked: string[]; disliked: string[] }>(`ratings.${uid}`) : null;
+        const local = readLocalRatings();
+        this.likedIds = [...(Array.isArray(saved?.liked) ? saved.liked : []), ...local.liked];
+        this.dislikedIds = [...(Array.isArray(saved?.disliked) ? saved.disliked : []), ...local.disliked];
+        this.playlists = [];
+        this.membership = {};
+        this.membershipAt = 0;
+      }
       this.loading = true;
-      const [ids, disliked, playlists] = await Promise.all([
-        api.likedIds().catch(() => [] as string[]),
-        api.dislikedIds().catch(() => [] as string[]),
-        api.playlists().catch(() => [] as Playlist[]),
-      ]);
-      const local=readLocalRatings();
-      this.likedIds = [...ids,...local.liked];
-      this.dislikedIds = [...disliked.map((id) => String(id)),...local.disliked];
-      this.playlists = playlists;
-      this.loading = false;
+      this.changedRatings = {};
+      try {
+        const [liked, disliked, playlists] = await Promise.allSettled([
+          api.likedIds(), api.dislikedIds(), api.playlists(),
+        ]);
+        if (request !== this.libraryRequest || uid !== (auth.profile?.uid ?? null)) return;
+        const local = readLocalRatings();
+        const merge = (ids: string[], rating: "liked" | "disliked") => {
+          const values = new Set(ids.map(id => ratingId(String(id))));
+          for (const [id, state] of Object.entries(this.changedRatings)) {
+            if (state === rating) values.add(id);
+            else values.delete(id);
+          }
+          return [...values, ...local[rating]];
+        };
+        if (liked.status === "fulfilled") this.likedIds = merge(liked.value, "liked");
+        if (disliked.status === "fulfilled") this.dislikedIds = merge(disliked.value, "disliked");
+        if (liked.status === "fulfilled" || disliked.status === "fulfilled") this.cacheRatings();
+        if (playlists.status === "fulfilled") this.playlists = playlists.value;
+      } finally {
+        if (request === this.libraryRequest) this.loading = false;
+      }
+    },
+
+    cacheRatings() {
+      if (!this.libraryUid) return;
+      writeCache(`ratings.${this.libraryUid}`, {
+        liked: this.likedIds.filter(id => !id.startsWith("local:")),
+        disliked: this.dislikedIds.filter(id => !id.startsWith("local:")),
+      });
     },
 
     persistLikedAlbums() {
@@ -421,15 +463,18 @@ export const useLibraryStore = defineStore("library", {
         if(saveLocalRatings(liked,disliked)){this.likedIds=liked;this.dislikedIds=disliked;}else Notify.create({message:'Не удалось сохранить оценку'});
         return;
       }
-      this.dislikedIds = this.dislikedIds.filter(
-        (id) => id !== String(track.id),
-      );
-      const isLiked = this.likedIds.includes(track.id);
+      const trackId = ratingId(track.id);
+      const uid = useAuthStore().profile?.uid;
+      const isLiked = this.likedIds.includes(trackId);
       try {
-        await api.setLike(track.id, isLiked);
+        await api.setLike(trackId, isLiked);
+        if (uid !== useAuthStore().profile?.uid) return;
+        if (this.loading) this.changedRatings[trackId] = isLiked ? "neutral" : "liked";
+        this.dislikedIds = this.dislikedIds.filter(id => id !== trackId);
         if (isLiked)
-          this.likedIds = this.likedIds.filter((id) => id !== track.id);
-        else this.likedIds = [track.id, ...this.likedIds];
+          this.likedIds = this.likedIds.filter((id) => id !== trackId);
+        else this.likedIds = [trackId, ...this.likedIds.filter(id => id !== trackId)];
+        this.cacheRatings();
         Notify.create({
           message: isLiked
             ? "Убрал из «Мне нравится»"
@@ -447,13 +492,18 @@ export const useLibraryStore = defineStore("library", {
         if(saveLocalRatings(liked,disliked)){this.likedIds=liked;this.dislikedIds=disliked;}else Notify.create({message:'Не удалось сохранить оценку'});
         return;
       }
-      const already = this.dislikedIds.includes(String(track.id));
+      const trackId = ratingId(track.id);
+      const uid = useAuthStore().profile?.uid;
+      const already = this.dislikedIds.includes(trackId);
       try {
-        await api.setDislike(track.id, already);
-        this.likedIds = this.likedIds.filter((id) => id !== track.id);
+        await api.setDislike(trackId, already);
+        if (uid !== useAuthStore().profile?.uid) return;
+        if (this.loading) this.changedRatings[trackId] = already ? "neutral" : "disliked";
+        this.likedIds = this.likedIds.filter((id) => id !== trackId);
         this.dislikedIds = already
-          ? this.dislikedIds.filter((id) => id !== String(track.id))
-          : [...this.dislikedIds, String(track.id)];
+          ? this.dislikedIds.filter((id) => id !== trackId)
+          : [...this.dislikedIds.filter(id => id !== trackId), trackId];
+        this.cacheRatings();
         Notify.create({
           message: already ? "Снял «Не нравится»" : "Отметил «Не нравится»",
         });

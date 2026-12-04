@@ -16,7 +16,7 @@
           </template>
           <div :class="phoneLayout ? 'home-shortcuts-phone' : 'home-shortcuts'">
           <button
-            v-if="player.current && player.pendingResume"
+            v-if="player.current && player.pendingResume && (phoneLayout || !recent.items.some(row => row.session?.queue[row.session.index]?.id === player.current?.id))"
             class="home-resume"
             type="button"
             :disabled="player.loading"
@@ -161,6 +161,7 @@ import { api } from "@/api/client";
 import type { DiscoveryAlbum, Playlist, Track, WheelItem } from "@/api/types";
 import Icon from "@/components/Icon.vue";
 import HomeWaveFeature from "@/components/home/HomeWaveFeature.vue";
+import { useRecentMusicStore } from '@/stores/recentMusic';
 import HomeSpotlight from "@/components/home/HomeSpotlight.vue";
 import HomeQuickLaunch from "@/components/home/HomeQuickLaunch.vue";
 import HomeDiscovery from "@/components/home/HomeDiscovery.vue";
@@ -175,6 +176,7 @@ import { useStatsStore } from "@/stores/stats";
 import { useAuthStore } from "@/stores/auth";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
+import { musicTrackId } from "@/lib/musicClips";
 import { phoneLayout } from "@/lib/phoneLayout";
 
 const router = useRouter();
@@ -183,17 +185,24 @@ const library = useLibraryStore();
 const stats = useStatsStore();
 const knownArtists = computed(() => {
   const ids = new Set(stats.events.filter(event => event.seconds >= 20).map(event => event.artistId));
-  const names = new Set(library.likedAlbums.flatMap(album => (album.artists || "").toLowerCase().split(", ")));
+  const names = new Set(library.likedAlbums.flatMap(album => (album.artists || "").toLowerCase().split(", ")).filter(Boolean));
+  const liked = new Set(library.likedIds);
+  for (const track of player.queue) {
+    if (liked.has(musicTrackId(track.id) ?? track.id)) {
+      for (const artist of track.artists) ids.add(artist.id);
+    }
+  }
+  ids.delete("");
   return { ids, names };
 });
 function selectLeadReleases(albums: DiscoveryAlbum[]) {
   const { ids, names } = knownArtists.value;
   const familiar = (album: DiscoveryAlbum) => album.artists.some(artist =>
     ids.has(artist.id) || names.has(artist.name.toLowerCase()));
-  const count = Math.min(4, Math.max(2, Math.ceil(albums.length / 2)));
-  return [...albums.filter(familiar), ...albums.filter(album => !familiar(album))].slice(0, count);
+  return albums.filter(familiar).slice(0, 4);
 }
 
+const recent = useRecentMusicStore();
 const playlists = ref<Playlist[]>([]);
 const wheel = ref<WheelItem[]>([]);
 const loading = ref(false);

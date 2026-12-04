@@ -70,27 +70,6 @@
 .lyrics-wrap .la-btn-main:hover { background: #ffffff20; }
 .lyrics-artist-link { flex-shrink: 0; display: flex; align-items: center; gap: 8px; align-self: flex-start; margin-top: 15px; padding: 10px 14px; border-radius: 24px; background: #ffffff09; border: 1px solid #ffffff12; color: #ffffff90; cursor: pointer; }
 .lyrics-content { min-width: 0; min-height: 0; height: 100%; position: relative; }
-.lyrics-wrap[data-perspective] {
-  --lyrics-view-angle: 16deg;
-  --lyrics-view-roll: 2deg;
-
-  .lyrics-content {
-    transform-origin: right center;
-    transform: perspective(1400px) rotateY(calc(-1 * var(--lyrics-view-angle))) rotateZ(var(--lyrics-view-roll));
-  }
-  .lyrics-artwork-column { perspective: 1000px; perspective-origin: 32% 40%; }
-  .lyrics-artwork, .lyrics-artwork-meta {
-    transform-origin: left center;
-    rotate: y var(--lyrics-view-angle);
-  }
-  .lyrics-track {
-    transform-origin: left center;
-    transform: perspective(800px) rotateY(var(--lyrics-view-angle));
-  }
-}
-@container (max-width: 719px) {
-  .lyrics-wrap[data-perspective] .lyrics-content { --lyrics-view-angle: 8deg; --lyrics-view-roll: 1deg; }
-}
 .lyrics-content > .lyrics-empty { height: 100%; padding: 24px; text-align: center; }
 .lyrics-stage.no-artwork .lyrics-content { flex: 1; }
 .lyrics-wrap .lyrics-scroll { min-width: 0; width: 100%; mask-image: linear-gradient(transparent,black 12%,black 84%,transparent); }
@@ -130,7 +109,7 @@
 .lyrics-queue-empty { padding: 20px; color: #ffffff77; }
 .lyrics-wrap .lyrics-foot { padding: 6px 30px 12px; max-height: 66px; overflow: auto; }
 .lyrics-settings-reveal-enter-active, .lyrics-settings-reveal-leave-active { transition: opacity 160ms ease-out, transform 180ms cubic-bezier(.23,1,.32,1); }
-.lyrics-settings-reveal-enter-from, .lyrics-settings-reveal-leave-to { opacity: 0; transform: translateY(6px); }
+.lyrics-settings-reveal-enter-from, .lyrics-settings-reveal-leave-to { opacity: 0; transform: translateX(8px); }
 .lyrics-wrap button:focus-visible { outline: 2px solid var(--lyrics-rose); outline-offset: 3px; }
 @container (min-width: 1180px) {
   .lyrics-wrap .lyrics-stage.with-queue { grid-template-columns: minmax(210px,.85fr) minmax(300px,1.3fr) minmax(290px,1fr); gap: 32px; }

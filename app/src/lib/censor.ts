@@ -11,7 +11,7 @@ function key(id: string): string {
   return id.split(":")[0];
 }
 
-function loadCache(): Record<string, string> | null {
+function loadCache(): { at: number; map: Record<string, string> } | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
@@ -20,8 +20,7 @@ function loadCache(): Record<string, string> | null {
       map: Record<string, string>;
     };
     if (!parsed || typeof parsed.map !== "object" || !parsed.map) return null;
-    if (Date.now() - (parsed.at || 0) > TTL) return null;
-    return parsed.map;
+    return parsed;
   } catch {
     return null;
   }
@@ -35,13 +34,15 @@ function persist(): void {
 
 export async function ensureCensorList(): Promise<void> {
   if (loaded) return;
+  if (loading) return loading;
   const cached = loadCache();
   if (cached) {
-    map = cached;
-    loaded = true;
-    return;
+    map = cached.map;
+    if (Date.now() - cached.at < TTL) {
+      loaded = true;
+      return;
+    }
   }
-  if (loading) return loading;
   loading = fetch(LIST_URL, { signal: AbortSignal.timeout(5000) })
     .then((r) =>
       r.ok ? r.json() : Promise.reject(new Error(String(r.status))),

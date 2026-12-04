@@ -334,7 +334,6 @@ export const useUiStore = defineStore("ui", {
       this.settings.lyricsHighlight = d.lyricsHighlight;
       this.settings.lyricsGlow = d.lyricsGlow;
       this.settings.lyricsShowArtwork = d.lyricsShowArtwork;
-      this.settings.lyricsPerspective = d.lyricsPerspective;
       this.settings.lyricsToolsInline = d.lyricsToolsInline;
       this.settings.lyricsToolOrder = [...lyricsToolOrder];
       this.settings.lyricsShowSourcePicker = d.lyricsShowSourcePicker;

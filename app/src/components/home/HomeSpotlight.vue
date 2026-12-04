@@ -1,8 +1,20 @@
 <template>
   <section v-if="release || recent.items.length" class="home-spotlight">
+    <section v-if="recent.items.length" class="spot-recent">
+      <h2>{{ recent.items.some(row => row.session) ? 'Продолжить слушать' : 'Недавно слушали' }}</h2>
+      <div class="recent-grid">
+        <button v-for="row in recent.items" :key="row.kind + row.id" type="button"
+          :disabled="together.isGuest || opening === row" @click="resume(row)">
+          <img v-if="row.cover" :src="row.cover" alt="" />
+          <Icon v-else :name="row.kind === 'album' ? 'album' : 'queue'" :size="26" />
+          <span><strong>{{ row.title }}</strong><small>{{ bookmarkLabel(row) }}</small></span>
+          <q-spinner v-if="opening === row" size="15px" /><Icon v-else name="play" :size="15" />
+        </button>
+      </div>
+    </section>
     <section v-if="release" class="spot-release" @mouseenter="hovered = true" @mouseleave="hovered = false"
       @focusin="focused = true" @focusout="onFocusOut">
-      <header><h2>Релизы для тебя</h2>
+      <header><h2>Вышло у твоих артистов</h2>
         <div v-if="releases.length > 1" class="spot-nav">
           <button type="button" aria-label="Предыдущий релиз" @click="advance(-1)"><Icon name="chevronLeft" :size="16" /></button>
           <button type="button" aria-label="Следующий релиз" @click="advance(1)"><Icon name="chevronRight" :size="16" /></button>
@@ -24,15 +36,7 @@
         </article>
       </div>
     </section>
-    <section v-if="recent.items.length" class="spot-recent">
-      <h2>Недавно слушали</h2>
-      <div class="recent-grid">
-        <router-link v-for="row in recent.items" :key="row.kind + row.id" :to="(row.kind === 'album' ? '/album/' : '/playlists/') + row.id">
-          <img v-if="row.cover" :src="row.cover" alt="" /><Icon v-else :name="row.kind === 'album' ? 'album' : 'queue'" :size="26" />
-          <span><strong>{{ row.title }}</strong><small>{{ row.kind === 'album' ? 'Альбом' : 'Плейлист' }}</small></span>
-        </router-link>
-      </div>
-    </section>
+
   </section>
 </template>
 <script setup lang="ts">
@@ -40,8 +44,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import { releaseDateLabel } from '@/lib/homeDiscovery';
 import Icon from '@/components/Icon.vue';
 import type { DiscoveryAlbum } from '@/api/types';
-import { artistNames } from '@/lib/format';
-import { useRecentMusicStore } from '@/stores/recentMusic';
+import { artistNames, formatDuration } from '@/lib/format';
+import { Notify } from 'quasar';
+import { api } from '@/api/client';
+import { usePlayerStore } from '@/stores/player/index';
+import { useTogetherStore } from '@/stores/together/index';
+import { useRecentMusicStore, type RecentMusic } from '@/stores/recentMusic';
 
 const props = defineProps<{ releases: DiscoveryAlbum[]; loadingAlbum: string }>();
 const selectedId = ref('');
@@ -82,12 +90,42 @@ watchEffect(onCleanup => {
 const emit = defineEmits<{ play: [album: DiscoveryAlbum] }>();
 
 const recent = useRecentMusicStore();
+const player = usePlayerStore();
+const together = useTogetherStore();
+
+function bookmarkLabel(row: RecentMusic) {
+  const session = row.session;
+  if (!session) return (row.kind === 'album' ? 'Альбом' : 'Плейлист') + ' · С начала';
+  const track = session.queue[session.index];
+  return [track?.title === row.title ? artistNames(track.artists) : track?.title, formatDuration(session.progress * 1000)].filter(Boolean).join(' · ');
+}
+
+const opening = ref<RecentMusic | null>(null);
+async function resume(row: RecentMusic) {
+  opening.value = null;
+  if (row.session) {
+    await player.restoreSession(true, row.session);
+    return;
+  }
+  opening.value = row;
+  const account = recent.accountKey;
+  try {
+    const playlist = row.kind === 'playlist' ? { kind: Number(row.id), title: row.title, cover_url: row.cover } : undefined;
+    const tracks = playlist ? await api.playlistTracks(playlist.kind) : (await api.album(row.id)).tracks;
+    if (opening.value !== row || account !== recent.accountKey || together.isGuest) return;
+    if (tracks.length) await player.playQueue(tracks, 0, { playlist });
+    else Notify.create({ message: 'Здесь пока нет треков' });
+  } catch {
+    if (opening.value === row) Notify.create({ message: 'Не удалось загрузить треки' });
+  } finally {
+    if (opening.value === row) opening.value = null;
+  }
+}
+onBeforeUnmount(() => { opening.value = null; });
 </script>
 <style scoped>
 .home-spotlight { display:grid; gap:22px 32px; margin-bottom:22px; }
-@container home-content (min-width: 780px) {
-  .home-spotlight:has(.spot-release):has(.spot-recent) { grid-template-columns: minmax(0, 1.75fr) minmax(215px, 1fr); }
-}
+
 .spot-release { min-width:0; }
 .spot-release header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
 .spot-release h2 { font-size:19px; line-height:1.3; margin:0; }
@@ -106,9 +144,10 @@ const recent = useRecentMusicStore();
 .release-rack time { margin-top:4px; font-size:10px; }
 .spot-recent h2 { margin: 0 0 10px; font-size: 19px; line-height: 1.3; font-weight: 650; }
 .recent-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
-.recent-grid a { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; padding: 6px; background: var(--surface); border-radius: 8px; color: var(--fg); text-decoration: none; }
-.recent-grid a:hover { background: var(--hover); }
+.recent-grid button { display: grid; grid-template-columns: 44px minmax(0, 1fr) 22px; text-align: left; font: inherit; border: 0; cursor: pointer; align-items: center; gap: 12px; min-width: 0; padding: 6px; background: var(--surface); border-radius: 8px; color: var(--fg); text-decoration: none; }
+.recent-grid button:hover { background: var(--hover); }
 .recent-grid img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
 .recent-grid strong, .recent-grid small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent-grid small { color: var(--fg-dim); }
+@container home-content (min-width: 700px) { .recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>

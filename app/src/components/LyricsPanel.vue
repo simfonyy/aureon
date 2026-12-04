@@ -8,7 +8,6 @@
     :style="visualStyle"
     :data-clip-position="ui.settings.clipLyricsPosition"
     :data-clip-font="ui.settings.clipLyricsFont"
-    :data-perspective="ui.settings.lyricsPerspective || undefined"
   >
     <LyricsBackdrop :cover="coverUrl" :mode="s.backdrop" :blur="s.backgroundBlur" :opacity="s.backgroundOpacity" :motion="motionAllowed" />
     <MusicClipBackdrop class="lyrics-clip-backdrop" :track="player.current" :enabled="ui.settings.musicVideoBackground" :blur-px="ui.settings.musicVideoBlur" :active="player.showLyrics && !player.fullscreen && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipBackgroundReady" @loading="clipAligning = $event" @error="clipError" />
@@ -323,7 +322,7 @@
             </div>
           </div>
         </q-scroll-area>
-        <LyricsEffectsLayer ref="effectsLayer" :now-ms="clockMs" :frames="effectFrames" :enabled="fxAllowed" :perspective="ui.settings.lyricsPerspective" :track-key="fxTrackKey" />
+        <LyricsEffectsLayer ref="effectsLayer" :now-ms="clockMs" :frames="effectFrames" :enabled="fxAllowed" :track-key="fxTrackKey" />
         <div v-if="countdown" class="lyrics-countdown" aria-label="До начала вокала">
           <Transition name="countdown-number" mode="out-in"><span :key="countdown">{{ countdown }}</span></Transition>
         </div>
@@ -435,7 +434,7 @@ import LyricsSettingsPanel from "@/components/lyrics/LyricsSettingsPanel.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import { api } from "@/api/client";
 import type { GeniusQuote } from "@/api/types";
-import { audio } from "@/lib/audio";
+import { audio, playbackEvents } from "@/lib/audio";
 import { lineWords, vocalCountdown, wordFill } from "@/lib/karaoke";
 import { createScrollFollower } from "@/lib/smoothScroll";
 import { artistNames, formatDuration } from "@/lib/format";
@@ -847,8 +846,8 @@ function syncEffectClock() {
   if (audio.paused || audio.seeking) scrollFollower.stop();
   void nextTick(()=>effectsLayer.value?.render());
 }
-audio.addEventListener('pause',syncEffectClock);audio.addEventListener('seeked',syncEffectClock);
-onBeforeUnmount(()=>{audio.removeEventListener('pause',syncEffectClock);audio.removeEventListener('seeked',syncEffectClock)});
+playbackEvents.addEventListener('pause',syncEffectClock);playbackEvents.addEventListener('seeked',syncEffectClock);
+onBeforeUnmount(()=>{playbackEvents.removeEventListener('pause',syncEffectClock);playbackEvents.removeEventListener('seeked',syncEffectClock)});
 
 let raf = 0;
 

@@ -11,7 +11,6 @@ const props = defineProps<{
   nowMs: number;
   frames: FxFrame[];
   enabled: boolean;
-  perspective: boolean;
   trackKey: string;
 }>();
 const emit = defineEmits<{ supported: [value: boolean] }>();
@@ -38,7 +37,7 @@ function render() {
     void initialize();
     return;
   }
-  renderer.render(props.nowMs, props.frames, props.perspective);
+  renderer.render(props.nowMs, props.frames);
   drawing = renderer.supported;
 }
 
@@ -77,7 +76,7 @@ async function initialize() {
   return initialization;
 }
 
-watch(() => [props.nowMs, props.frames, props.enabled, props.perspective] as const, render, { flush: 'post' });
+watch(() => [props.nowMs, props.frames, props.enabled] as const, render, { flush: 'post' });
 watch(() => props.trackKey, () => {
   renderer?.reset();
   drawing = false;

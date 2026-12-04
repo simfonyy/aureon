@@ -112,7 +112,7 @@ test('a buffering video seek is not repeatedly moved by the clock, while a new u
 // Mount the real component with a host video and API adapters. This exercises
 // track changes and visibility while real setup/watch/cleanup code stays active.
 const require = createRequire(import.meta.url), vueUrl = pathToFileURL(require.resolve('vue')).href;
-const fixtureUrl = data(`export const api={trackClips:id=>globalThis.__clipBackdropFixture.trackClips(id),clipStream:id=>globalThis.__clipBackdropFixture.clipStream(id),alignMusicClip:(trackId,clipId)=>globalThis.__clipBackdropFixture.alignMusicClip(trackId,clipId)};export const attachMusicClip=(...args)=>globalThis.__clipBackdropFixture.attach(...args);export const audio=new Proxy({},{get(_,key){const value=globalThis.__clipBackdropFixture.audio[key];return typeof value==='function'?value.bind(globalThis.__clipBackdropFixture.audio):value;}});`);
+const fixtureUrl = data(`export const api={trackClips:id=>globalThis.__clipBackdropFixture.trackClips(id),clipStream:id=>globalThis.__clipBackdropFixture.clipStream(id),alignMusicClip:(trackId,clipId)=>globalThis.__clipBackdropFixture.alignMusicClip(trackId,clipId)};export const attachMusicClip=(...args)=>globalThis.__clipBackdropFixture.attach(...args);export const audio=new Proxy({},{get(_,key){const value=globalThis.__clipBackdropFixture.audio[key];return typeof value==='function'?value.bind(globalThis.__clipBackdropFixture.audio):value;}});export const playbackEvents=audio;`);
 const parsed = parse(await readFile(new URL('../src/components/clips/MusicClipBackdrop.vue', import.meta.url), 'utf8'));
 assert.deepEqual(parsed.errors, []);
 const code = js(compileScript(parsed.descriptor, { id: 'clip-backdrop-test', inlineTemplate: true }).content)

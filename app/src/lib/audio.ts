@@ -1,6 +1,78 @@
-export const audio = new Audio();
-audio.preload = "auto";
-audio.crossOrigin = "anonymous";
+function createDeck() {
+  const deck = new Audio();
+  deck.preload = "auto";
+  deck.crossOrigin = "anonymous";
+  return deck;
+}
+
+export let audio = createDeck();
+let standby: HTMLAudioElement | null = null;
+let standbyUrl: string | null = null;
+const mediaSources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
+const listeners = new Map<string, Set<EventListener>>();
+
+export const playbackEvents = {
+  addEventListener(name: string, listener: EventListener) {
+    const group = listeners.get(name) ?? new Set<EventListener>();
+    group.add(listener);
+    listeners.set(name, group);
+    audio.addEventListener(name, listener);
+  },
+  removeEventListener(name: string, listener: EventListener) {
+    listeners.get(name)?.delete(listener);
+    audio.removeEventListener(name, listener);
+  },
+};
+
+export function primeAudio(url: string | null) {
+  if (standbyUrl === url && !standby?.error) return;
+  standbyUrl = url;
+  if (url) {
+    standby ??= createDeck();
+    standby.src = url;
+    standby.load();
+  } else if (standby) {
+    standby.removeAttribute("src");
+    standby.load();
+  }
+}
+
+export function usePrimedAudio(url: string): boolean {
+  if (!standby || url !== standbyUrl || standby.error || standby.readyState < 2) return false;
+  const previous = audio;
+  let source: MediaElementAudioSourceNode | undefined;
+  if (graph) {
+    try {
+      source = mediaSources.get(standby) ?? graph.context.createMediaElementSource(standby);
+      mediaSources.set(standby, source);
+    } catch { return false; }
+  }
+  for (const [name, group] of listeners) {
+    for (const listener of group) {
+      previous.removeEventListener(name, listener);
+      standby.addEventListener(name, listener);
+    }
+  }
+  for (const name of ["ontimeupdate", "onended", "onplay", "onpause", "onplaying", "onerror"] as const) {
+    Object.assign(standby, { [name]: previous[name] });
+    previous[name] = null;
+  }
+  standby.volume = previous.volume;
+  standby.muted = previous.muted;
+  standby.preservesPitch = previous.preservesPitch;
+  audio = standby;
+  standby = previous;
+  standbyUrl = null;
+  if (graph && source) {
+    graph.source.disconnect();
+    graph.source = source;
+    route(graph, graph.routed, true);
+  }
+  previous.pause();
+  previous.removeAttribute("src");
+  previous.load();
+  return true;
+}
 
 let sourceToken = 0;
 
@@ -151,9 +223,9 @@ function replacePitch(current: Graph): void {
   previous?.port.close();
 }
 
-function route(current: Graph, throughFilters: boolean): void {
+function route(current: Graph, throughFilters: boolean, force = false): void {
   const processor = pitchSemitones !== 0 ? current.pitch : null;
-  if (current.routed === throughFilters && current.routedPitch === processor) return;
+  if (!force && current.routed === throughFilters && current.routedPitch === processor) return;
   current.routed = throughFilters;
   current.routedPitch?.disconnect();
   current.routedPitch = processor;
@@ -178,6 +250,7 @@ function build(): Graph | null {
   try {
     const context = new AudioContext({ latencyHint: "playback" });
     const source = context.createMediaElementSource(audio);
+    mediaSources.set(audio, source);
     const preamp = context.createGain();
     const filters = EQ_BANDS.map((frequency, index) => {
       const filter = context.createBiquadFilter();
@@ -202,16 +275,16 @@ function build(): Graph | null {
 
     graph = { context, source, preamp, filters, routed: false, routedPitch: null, pitch: null };
     source.connect(context.destination);
-    audio.addEventListener('ratechange', () => { if (graph) configurePitch(graph); });
-    audio.addEventListener('pause', () => { graph?.pitch?.disconnect(); });
-    audio.addEventListener('play', () => {
+    playbackEvents.addEventListener('ratechange', () => { if (graph) configurePitch(graph); });
+    playbackEvents.addEventListener('pause', () => { graph?.pitch?.disconnect(); });
+    playbackEvents.addEventListener('play', () => {
       if (graph && pitchSemitones !== 0) {
         try { replacePitch(graph); } catch { void setPitchSemitones(0); }
       }
     });
     // A fresh processor prevents samples from before a seek/track switch
     // remaining in SoundTouch's short internal time-stretch buffer.
-    for (const event of ['seeking', 'emptied']) audio.addEventListener(event, () => {
+    for (const event of ['seeking', 'emptied']) playbackEvents.addEventListener(event, () => {
       if (graph && pitchSemitones !== 0) {
         try { replacePitch(graph); } catch { void setPitchSemitones(0); }
       }

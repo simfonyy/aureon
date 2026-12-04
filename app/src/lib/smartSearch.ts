@@ -36,6 +36,27 @@ function relevance(q: string, label: string): number {
   const n=normalize(label), query=normalize(q);
   return n.includes(query) ? 0.95 + (n===query ? 0.05 : 0) : similarity(query,n);
 }
+export function bestCatalogMatch(query: string, catalog: SearchResult) {
+  const needle = normalize(query);
+  if (!needle) return null;
+  const tracks = catalog.tracks.filter(track => track.available !== false).map(track => {
+    const artists = track.artists.map(artist => artist.name).join(', ');
+    const labels = [track.title, track.title + ' ' + artists, artists + ' ' + track.title];
+    return { kind: 'track' as const, id: track.id, title: track.title, cover: track.cover_url, subtitle: artists,
+      score: Math.max(...labels.map(label => relevance(needle, label))) };
+  });
+  const artists = catalog.artists.map(artist => ({
+    kind: 'artist' as const, id: artist.id, title: artist.name, cover: artist.cover_url, subtitle: 'Артист',
+    score: relevance(needle, artist.name),
+  }));
+  const albums = catalog.albums.map(album => ({
+    kind: 'album' as const, id: album.id, title: album.title, cover: album.cover_url, subtitle: 'Альбом',
+    score: relevance(needle, album.title),
+  }));
+  const best = [...tracks, ...artists, ...albums].sort((a, b) => b.score - a.score)[0];
+  return best && best.score >= 0.72 ? best : null;
+}
+
 export async function bounded<T>(promise: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   try { return await Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(new Error('Поиск не ответил вовремя')),16000);})]); }

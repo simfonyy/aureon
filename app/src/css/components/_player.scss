@@ -13,6 +13,23 @@
     minmax(0, auto);
 }
 
+@media (min-width: 960px) {
+  .player-bar:not(.player-edit) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, min(42%, var(--player-progress-max, 540px))) minmax(0, 1fr);
+    > .player-right { justify-self: end; max-width: 100%; }
+    &:not(.player-auto-meta) > .player-left { max-width: var(--player-meta-width); }
+  }
+}
+
+.player-bar.player-compact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%) minmax(76px, 1fr);
+  > .player-right { display: flex; grid-column: 3; flex-wrap: nowrap; }
+}
+@media (max-width: 760px) {
+  .player-bar.player-compact { grid-template-columns: minmax(0, 1fr) minmax(0, 42%) auto; }
+}
+.player-overflow-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 260px; padding: 8px; }
+
 .player-timeline {
   position: relative;
   display: flex;

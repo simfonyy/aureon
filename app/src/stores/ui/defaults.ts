@@ -120,7 +120,6 @@ export interface InterfaceSettings {
   lyricsHighlight: LyricsHighlight;
   lyricsGlow: boolean;
   lyricsShowArtwork: boolean;
-  lyricsPerspective: boolean;
   lyricsToolsInline: boolean;
   lyricsToolOrder: LyricsToolId[];
   lyricsShowSourcePicker: boolean;
@@ -248,7 +247,6 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   lyricsHighlight: "karaoke",
   lyricsGlow: true,
   lyricsShowArtwork: true,
-  lyricsPerspective: false,
   lyricsToolsInline: true,
   lyricsToolOrder: [...lyricsToolOrder],
   lyricsShowSourcePicker: true,

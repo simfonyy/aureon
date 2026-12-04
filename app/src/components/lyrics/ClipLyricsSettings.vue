@@ -1,14 +1,14 @@
 <template>
   <fieldset class="clip-lyrics-options">
     <legend>Текст поверх клипа</legend>
-    <label class="clip-size">
+    <label>
       <span>Размер</span>
-      <output aria-hidden="true">{{ ui.settings.clipLyricsSize }} px</output>
       <input type="range" min="16" max="60" step="1" :value="ui.settings.clipLyricsSize"
-        :aria-valuetext="`${ui.settings.clipLyricsSize} пикселей`" :style="{ '--clip-size-fill': sizeFill }"
+        :aria-valuetext="`${ui.settings.clipLyricsSize} пикселей`"
         @input="ui.set('clipLyricsSize', Number(($event.target as HTMLInputElement).value))" />
+      <output aria-hidden="true">{{ ui.settings.clipLyricsSize }} px</output>
     </label>
-    <label class="clip-choice">
+    <label>
       <span>Шрифт</span>
       <span class="clip-select">
         <select v-model="font">
@@ -20,7 +20,7 @@
         <Icon name="chevronDown" :size="13" aria-hidden="true" />
       </span>
     </label>
-    <label class="clip-choice">
+    <label>
       <span>Положение</span>
       <span class="clip-select">
         <select v-model="position">
@@ -40,7 +40,6 @@ import Icon from "@/components/Icon.vue";
 import { useUiStore } from "@/stores/ui";
 
 const ui = useUiStore();
-const sizeFill = computed(() => `${((ui.settings.clipLyricsSize - 16) / 44) * 100}%`);
 const position = computed({ get: () => ui.settings.clipLyricsPosition, set: value => ui.set("clipLyricsPosition", value) });
 const font = computed({ get: () => ui.settings.clipLyricsFont, set: value => ui.set("clipLyricsFont", value) });
 </script>
@@ -50,41 +49,39 @@ const font = computed({ get: () => ui.settings.clipLyricsFont, set: value => ui.
   display: grid;
   gap: 8px;
   min-width: 0;
-  margin: var(--clip-options-margin, 14px 0);
-  padding: 10px 12px 12px;
-  border: 1px solid var(--clip-control-line, var(--line));
-  border-radius: 12px;
+  margin: 10px 0 12px;
+  padding: 5px 0 7px;
+  border: 0;
 }
 
 legend {
-  padding: 0 5px;
-  font-size: 12px;
+  padding: 0;
+  font-size: 13px;
   font-weight: 650;
 }
 
-.clip-choice,
-.clip-size {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 59%);
+label {
+  display: flex;
   align-items: center;
-  gap: 6px 10px;
+  gap: 8px;
+  min-height: 28px;
   font-size: 12px;
 }
 
-output {
-  justify-self: end;
-  color: var(--clip-control-dim, var(--fg-dim));
-  font-variant-numeric: tabular-nums;
+input,
+.clip-select {
+  margin-inline-start: auto;
 }
 
 .clip-select {
   position: relative;
+  width: min(156px, 59%);
   color: var(--clip-control-dim, var(--fg-dim));
 }
 
 .clip-select :deep(svg) {
   position: absolute;
-  inset-inline-end: 9px;
+  inset-inline-end: 8px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
@@ -92,10 +89,10 @@ output {
 
 select {
   width: 100%;
-  min-height: 32px;
-  padding: 4px 27px 4px 9px;
+  min-height: 28px;
+  padding: 3px 24px 3px 8px;
   border: 1px solid var(--clip-control-line, var(--line));
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--clip-control-surface, var(--surface-2));
   color: var(--clip-control-fg, var(--fg));
   font: inherit;
@@ -104,44 +101,23 @@ select {
   cursor: pointer;
 }
 
-select:hover {
-  border-color: var(--clip-control-dim, var(--fg-dim));
-}
-
 input {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 20px;
-  margin: 0;
-  appearance: none;
-  background: transparent;
+  width: min(116px, 43%);
+  min-width: 0;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
-input::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--accent) var(--clip-size-fill), var(--clip-slider-track, var(--line)) 0);
+output {
+  min-width: 4ch;
+  color: var(--clip-control-dim, var(--fg-dim));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
-
-input::-webkit-slider-thumb {
-  width: 12px;
-  height: 12px;
-  margin-top: -4.5px;
-  border: 0;
-  border-radius: 50%;
-  appearance: none;
-  background: var(--clip-control-fg, var(--fg));
-}
-
-input::-moz-range-track { height: 3px; border-radius: 999px; background: var(--clip-slider-track, var(--line)); }
-input::-moz-range-progress { height: 3px; border-radius: 999px; background: var(--accent); }
-input::-moz-range-thumb { width: 12px; height: 12px; border: 0; background: var(--clip-control-fg, var(--fg)); }
 
 input:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-
 </style>

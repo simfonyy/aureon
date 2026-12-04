@@ -42,23 +42,6 @@ function random(seed: number) {
   };
 }
 
-function wordBoundsOnPlane(word: HTMLElement, surface: HTMLElement) {
-  let x = 0, y = 0;
-  let offsetNode: Element | null = word;
-  for (let node: HTMLElement | null = word; node && node !== surface; node = node.parentElement) {
-    if (node === offsetNode) {
-      x += node.offsetLeft;
-      y += node.offsetTop;
-      offsetNode = node.offsetParent;
-    }
-    if (node !== word) {
-      x -= node.scrollLeft;
-      y -= node.scrollTop;
-    }
-  }
-  return new DOMRect(x, y, word.offsetWidth, word.offsetHeight);
-}
-
 /** A clock-driven overlay. Calling render twice at the same audio time gives the same scene. */
 export class LyricsEffects {
   public supported = false;
@@ -117,14 +100,11 @@ export class LyricsEffects {
     return result;
   }
 
-  render(nowMs: number, frames: FxFrame[], perspective = false): void {
+  render(nowMs: number, frames: FxFrame[]): void {
     const app = this.app;
     if (!Number.isFinite(nowMs)) { this.clear(); return; }
     if (!app || !this.supported || this.destroyed) { this.revealWords(); return; }
-    const plane = perspective ? this.host.parentElement : null;
-    const hostBounds = plane
-      ? new DOMRect(0, 0, this.host.clientWidth, this.host.clientHeight)
-      : this.host.getBoundingClientRect();
+    const hostBounds = this.host.getBoundingClientRect();
     const w = Math.round(hostBounds.width), h = Math.round(hostBounds.height);
     if (w <= 0 || h <= 0) { this.clear(); return; }
     if (w !== this.width || h !== this.height) {
@@ -137,7 +117,7 @@ export class LyricsEffects {
       for (const frame of frames) {
         const { event, element } = frame;
         if (!element.isConnected || nowMs < event.startMs || nowMs >= event.startMs + event.durationMs) continue;
-        const bounds = plane ? wordBoundsOnPlane(element, plane) : element.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
         if (bounds.width < 1 || bounds.height < 1 || bounds.right < hostBounds.left || bounds.left > hostBounds.right || bounds.bottom < hostBounds.top || bounds.top > hostBounds.bottom) continue;
         const raster = this.rasterFor(frame, bounds);
         if (!raster) continue;

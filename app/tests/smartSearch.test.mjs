@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 const source=await readFile(new URL('../src/lib/smartSearch.ts',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const {queryVariants,similarity,smartCatalog,lyricSearch,matchTrack}=await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const {queryVariants,similarity,smartCatalog,lyricSearch,matchTrack,bestCatalogMatch}=await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const empty=()=>({tracks:[],artists:[],albums:[]});
 const track=(id,title,artist)=>({id,title,artists:[{id:'a',name:artist}],available:true});
 test('search accepts transliteration, wrong keyboard layout and adjacent typos',()=>{
@@ -51,4 +51,15 @@ test('unrelated English hits do not suppress Russian lyrics typed in Latin lette
    search:async()=>empty(),
  });
  assert.equal(found[0].song.id,1);
+});
+
+test('best match distinguishes titles, artists and artist-qualified tracks', () => {
+  const results = { tracks: [track('1','Basement Party','RebMoe'),track('2','RebMoe remix','Guest')],
+    artists: [{id:'r',name:'RebMoe'}], albums: [{id:'a',title:'Basement Party'}] };
+  assert.equal(bestCatalogMatch('Basement Party',results).id,'1');
+  assert.equal(bestCatalogMatch('RebMoe',results).id,'r');
+  assert.equal(bestCatalogMatch('RebMoe – Basement Party',results).id,'1');
+  results.tracks[0].available=false;
+  assert.equal(bestCatalogMatch('Basement Party',results).id,'a');
+  assert.equal(bestCatalogMatch('unrelated',empty()),null);
 });

@@ -62,6 +62,7 @@ async function fixture(native = async (command,{id}) => command === 'library_tra
       if(name === 'wave')return {tracks:[],radio_session_id:null,batch_id:null};
       throw new Error(`Unexpected catalog call: ${String(name)}`);
     } }),
+    primeAudio() {}, usePrimedAudio: () => false, useRecentMusicStore: () => ({ accountKey: "" }),
     bindMediaSession(){}, cancelFade(){}, currentLevel:()=>0, ensureAnalyser(){},
     fadeIn:async()=>{}, fadeOut:async()=>{}, fadeTo:async()=>{}, resumeAudioContext(){}, resumeOnGesture(){},
     isCurrentToken:request => request === token, nextSourceToken:()=>++token,
@@ -106,7 +107,7 @@ test('local queue loads real local helper sources and embedded lyrics while cata
     assert.equal(f.player.lyrics.track_id,localId(1));
     assert.deepEqual(f.player.lyrics.lines,[{time_ms:1250,text:'Saved words'}]);
     await f.player.prefetchNext();
-    assert.deepEqual(f.nativeCalls.map(([name,args])=>[name,args.id]),[['library_track_path',localId(1)],['library_lyrics',localId(1)]]);
+    assert.deepEqual(f.nativeCalls.map(([name,args])=>[name,args.id]),[['library_track_path',localId(1)],['library_track_path',localId(2)],['library_lyrics',localId(1)]]);
     assert.deepEqual(f.apiCalls,[]); assert.deepEqual(f.censorCalls,[]); assert.deepEqual(f.lyricsHttpCalls,[]);
     assert.equal(f.plays.length,1);
   } finally { f.dispose(); }

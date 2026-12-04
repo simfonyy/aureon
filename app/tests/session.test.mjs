@@ -18,3 +18,10 @@ test('long shuffled session retains the current track and original order of reta
   assert.deepEqual(session.sourceQueue.map(track => Number(track.id)), session.sourceQueue.map(track => Number(track.id)).sort((a,b) => a-b));
   assert.deepEqual(new Set(session.sourceQueue.map(track => track.id)), new Set(session.queue.map(track => track.id)));
 });
+
+test('changing the live queue does not rewrite an earlier bookmark', () => {
+  const queue = [{ id: '1' }, { id: '2' }];
+  const saved = saveSession({ queue, sourceQueue: queue, index: 0, shuffle: false, progress: 34 });
+  queue.splice(0, 2, { id: '3' });
+  assert.deepEqual(saved.queue.map(track => track.id), ['1', '2']);
+});

@@ -7,12 +7,6 @@
       </button>
     </div>
 
-    <div class="lset-quick">
-      <button type="button" class="lset-switch" :class="{ on: s.lyricsPerspective }"
-        role="switch" :aria-checked="s.lyricsPerspective" @click="ui.set('lyricsPerspective', !s.lyricsPerspective)">
-        <span>Наклон текста и обложки</span><span class="lset-track" aria-hidden="true"><i /></span>
-      </button>
-    </div>
     <ClipLyricsSettings />
     <section v-if="timingOffset !== null" class="lset-group" aria-label="Сдвиг текста">
       <div class="lset-timing-heading">

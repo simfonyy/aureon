@@ -7,6 +7,7 @@ const KEEP_BEFORE = 20;
 const KEEP_TOTAL = 150;
 
 export interface PlayerSession {
+  account?: string;
   queue: Track[];
   sourceQueue: Track[];
   playlist?: PlaylistSource | null;
@@ -26,7 +27,7 @@ export function windowAround(
   queue: Track[],
   index: number,
 ): { queue: Track[]; index: number } {
-  if (queue.length <= KEEP_TOTAL) return { queue, index };
+  if (queue.length <= KEEP_TOTAL) return { queue: queue.slice(), index };
   const from = Math.max(
     0,
     Math.min(index - KEEP_BEFORE, queue.length - KEEP_TOTAL),
@@ -43,6 +44,7 @@ export function loadSession(): PlayerSession | null {
     const index =
       typeof data.index === "number" && data.index >= 0 ? data.index : 0;
     return {
+      account: typeof data.account === "string" ? data.account : undefined,
       queue: data.queue,
       sourceQueue: Array.isArray(data.sourceQueue)
         ? data.sourceQueue
@@ -65,28 +67,27 @@ export function loadSession(): PlayerSession | null {
   }
 }
 
-export function saveSession(session: PlayerSession): void {
-  try {
-    const trimmed = windowAround(session.queue, session.index);
-    const retained = new Set(trimmed.queue.map(track => track.id));
-    const source = session.shuffle
-      ? session.sourceQueue.filter(track => retained.has(track.id))
-      : trimmed.queue;
-    // A restored shuffled queue must contain the current track when shuffle is disabled.
-    const sourceIds = new Set(source.map(track => track.id));
-    if (session.shuffle) {
-      for (const track of trimmed.queue) {
-        if (!sourceIds.has(track.id)) { source.push(track); sourceIds.add(track.id); }
-      }
+export function saveSession(session: PlayerSession): PlayerSession {
+  const trimmed = windowAround(session.queue, session.index);
+  const retained = new Set(trimmed.queue.map(track => track.id));
+  const source = session.shuffle
+    ? session.sourceQueue.filter(track => retained.has(track.id))
+    : trimmed.queue;
+  // A restored shuffled queue must contain the current track when shuffle is disabled.
+  const sourceIds = new Set(source.map(track => track.id));
+  if (session.shuffle) {
+    for (const track of trimmed.queue) {
+      if (!sourceIds.has(track.id)) { source.push(track); sourceIds.add(track.id); }
     }
-    const payload: PlayerSession = {
-      ...session,
-      queue: trimmed.queue,
-      sourceQueue: source,
-      index: trimmed.index,
-    };
-    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
-  } catch {}
+  }
+  const payload: PlayerSession = {
+    ...session,
+    queue: trimmed.queue,
+    sourceQueue: source,
+    index: trimmed.index,
+  };
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(payload)); } catch {}
+  return payload;
 }
 
 export function clearSession(): void {

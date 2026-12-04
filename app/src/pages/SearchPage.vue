@@ -14,7 +14,7 @@
               :placeholder="mode === 'lyrics' ? 'Вспомни несколько слов из песни' : 'Трек, артист или строчка песни'"
               maxlength="240"
               aria-label="Поиск музыки"
-              @keyup.enter="submit"
+              @keydown.enter.prevent="onEnter"
               @keydown.esc="closeSuggest"
               @focus="suggestOpen = true"
               @blur="closeSuggestSoon"
@@ -49,6 +49,15 @@
           <button :class="{active:mode==='lyrics'}" :aria-pressed="mode==='lyrics'" @click="setMode('lyrics')">По строчке</button>
           <button @click="tools.open='ocr'">По скриншоту</button>
         </div>
+        <section v-if="bestHit" class="search-best q-mt-lg">
+          <h2 class="h2 q-mb-sm">Лучшее совпадение</h2>
+          <button type="button" @click="openBest" :aria-label="(bestHit.kind === 'track' ? 'Слушать ' : 'Открыть ') + bestHit.title">
+            <img v-if="bestHit.cover" :src="bestHit.cover" alt="" />
+            <Icon v-else :name="bestHit.kind === 'artist' ? 'person' : 'note'" :size="32" />
+            <span><strong>{{ bestHit.title }}</strong><small>{{ bestHit.subtitle }}</small></span>
+            <Icon :name="bestHit.kind === 'track' ? 'play' : 'chevronRight'" :size="20" />
+          </button>
+        </section>
         <p v-if="!searched" class="faint t-13 q-mt-md">Можно с опечаткой, латиницей или в другой раскладке.</p>
         <div v-if="alternatives.length && mode==='all'" class="search-alternatives q-mt-md">
           <span class="faint t-13">Похожие запросы</span>
@@ -179,7 +188,7 @@
 
 <script setup lang="ts">
 import Icon from "@/components/Icon.vue";
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import LazyTracks from "@/components/LazyTracks.vue";
 import TrackRow from "@/components/TrackRow.vue";
@@ -187,7 +196,7 @@ import { api } from "@/api/client";
 import type { Artist, SearchResult, Track } from "@/api/types";
 import {useWorkspaceToolsStore} from '@/stores/workspaceTools';
 const tools=useWorkspaceToolsStore();
-import { smartCatalog, lyricSearch, queryVariants, bounded, type LyricMatch } from '@/lib/smartSearch';
+import { bestCatalogMatch, smartCatalog, lyricSearch, queryVariants, bounded, type LyricMatch } from '@/lib/smartSearch';
 import { cachedAvatar, fetchAvatars } from "@/lib/artistAvatar";
 import { usePlayerStore } from "@/stores/player/index";
 import { useGeniusStore } from "@/stores/genius";
@@ -199,6 +208,21 @@ const genius = useGeniusStore();
 
 const text = ref("");
 const result = ref<SearchResult | null>(null);
+const resultQuery = ref("");
+const bestHit = computed(() => result.value && mode.value === 'all' && text.value.trim() === resultQuery.value
+  ? bestCatalogMatch(resultQuery.value, result.value) : null);
+function openBest() {
+  const hit = bestHit.value;
+  if (!hit || !result.value) return;
+  if (hit.kind === 'track') playFrom(result.value.tracks.findIndex(track => track.id === hit.id));
+  else void router.push('/' + hit.kind + '/' + hit.id);
+}
+function onEnter(event: KeyboardEvent) {
+  if (event.repeat || event.isComposing) return;
+  closeSuggest();
+  if (bestHit.value) openBest();
+  else void run(true);
+}
 const loading = ref(false);
 const mode = ref<'all'|'lyrics'>(route.query.mode==='lyrics'?'lyrics':'all');
 const searched = ref(false);
@@ -296,7 +320,7 @@ watch(text, (value) => {
   }, 300);
 }, {flush:'sync'});
 
-async function run() {
+async function run(activateExact = false) {
   const q = text.value.trim();
   if (!q) return;
   clearTimeout(suggestTimer); ++suggestRequest;
@@ -318,7 +342,9 @@ async function run() {
     try {
       const found=await smartCatalog(q,api,current);
       if(!current()) return;
+      resultQuery.value = q;
       result.value=found.result; alternatives.value=found.alternatives;
+      if (activateExact && bestHit.value?.score === 1) openBest();
       void loadAvatars(found.result.artists);
       if(!lyricsTask && !found.result.tracks.length && !found.result.artists.length && !found.result.albums.length) await findLyrics();
     } catch(e) { if(current()) error.value=e instanceof Error?e.message:'Не удалось выполнить поиск'; }
@@ -357,6 +383,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.search-best button { display: grid; grid-template-columns: 52px minmax(0, 1fr) 24px; align-items: center; gap: 14px; width: min(100%, 500px); padding: 10px 16px 10px 10px; text-align: left; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font: inherit; cursor: pointer; }
+.search-best button:hover { background: var(--surface-2); }
+.search-best img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; }
+.search-best strong, .search-best small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-best strong { font-size: 17px; }
+.search-best small { color: var(--fg-dim); }
 .search-modes,.search-alternatives {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .search-modes button,.search-alternatives button,.search-retry {border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:18px;padding:7px 14px;cursor:pointer;font:inherit}
 .search-modes button.active {background:var(--surface-2);border-color:var(--accent);color:var(--accent)}

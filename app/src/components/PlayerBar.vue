@@ -1,7 +1,7 @@
 <template>
   <div
     class="player-bar"
-    :class="{ 'player-edit': editMode }"
+    :class="{ 'player-edit': editMode, 'player-compact': compact, 'player-auto-meta': ui.settings.playerMetaWidth === 260 }"
     :style="artAccent ? { '--player-art-accent': artAccent } : undefined"
     @contextmenu.prevent="toggleEdit"
   >
@@ -187,6 +187,14 @@
       @dragleave="onZoneLeave($event)"
       @drop.prevent="onZoneDrop('right', $event)"
     >
+      <button v-if="overflowButtons.length" type="button" class="icon-btn" aria-label="Ещё действия плеера">
+        <Icon name="more" :size="18" />
+        <q-menu class="player-overflow" anchor="top right" self="bottom right" :offset="[0, 8]">
+          <div class="player-overflow-actions">
+            <PlayerButton v-for="id in overflowButtons" :key="id" :id="id" />
+          </div>
+        </q-menu>
+      </button>
       <template v-for="(id, index) in rightButtons" :key="id">
         <i v-if="caretAt('right', index)" class="pe-caret" />
         <span
@@ -207,6 +215,7 @@
 <script setup lang="ts">
 import ClipBackgroundControl from '@/components/clips/ClipBackgroundControl.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import AiTag from "@/components/AiTag.vue";
@@ -309,9 +318,15 @@ watch(
   },
 );
 
-const leftButtons = computed(() => ui.playerZoneButtons("left"));
+const screen = useQuasar().screen;
+const compact = computed(() => screen.width <= 1080 && !ui.settings.playerEditMode);
+const leftButtons = computed(() => compact.value ? [] : ui.playerZoneButtons("left"));
+const overflowButtons = computed(() => compact.value ? [
+  ...ui.playerZoneButtons("left"),
+  ...ui.playerZoneButtons("right").filter(id => id !== 'volume'),
+] : []);
 const centerButtons = computed(() => ui.playerZoneButtons("center"));
-const rightButtons = computed(() => ui.playerZoneButtons("right"));
+const rightButtons = computed(() => ui.playerZoneButtons("right").filter(id => !compact.value || id === 'volume'));
 
 const editMode = computed(() => ui.settings.playerEditMode);
 const showSpectrum = computed(() =>

@@ -8,6 +8,8 @@ import type { Lyrics, Quality, RepeatMode, Track } from "@/api/types";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   audio,
+  primeAudio,
+  usePrimedAudio,
   cancelFade,
   currentLevel,
   ensureAnalyser,
@@ -44,7 +46,7 @@ import { DEFAULT_DISCORD_CLIENT_ID, useUiStore } from "@/stores/ui/index";
 import { artistNames } from "@/lib/format";
 import { setTrayTooltip } from "@/lib/tray";
 import { resetPresenceSignature, syncDiscordPresence } from "./presence";
-import { loadSession, saveSession } from "./session";
+import { loadSession, saveSession, type PlayerSession } from "./session";
 import type { PlaybackSettings } from "./settings";
 import { loadPlaybackSettings, savePlaybackSettings } from "./settings";
 
@@ -147,10 +149,11 @@ let lyricsRequest = 0;
 let clearPendingSeek: (() => void) | null = null;
 let pendingSeek: { token: number; trackId: string; seconds: number } | null = null;
 let retryPendingSeek: (() => void) | null = null;
+let playbackAccount = "";
 let currentLoadToken = 0;
 let attachedSourceToken = 0;
 let playbackWanted = true;
-let lastLoadAt = 0;
+let fadingTrack = 0;
 let stallTimer: number | null = null;
 let stallAt = 0;
 let stallSince = 0;
@@ -158,6 +161,7 @@ let recoverStep = 0;
 let lastRecover = 0;
 let radioStarted = false;
 let waveRequest = 0;
+let pendingExtension: { request: number; promise: Promise<number> } | null = null;
 
 function cancelPendingAudioSeek() {
   clearPendingSeek?.();
@@ -299,6 +303,7 @@ export const usePlayerStore = defineStore("player", {
       audio.playbackRate = this.playbackRate;
       if (useUiStore().settings.trimSilence) ensureAnalyser();
       audio.ontimeupdate = () => {
+        if (!attachedSourceToken || attachedSourceToken !== currentLoadToken) return;
         retryPendingSeek?.();
         // A timeupdate from the empty/old media must not undo a user seek made
         // while its replacement source is still being resolved.
@@ -314,6 +319,13 @@ export const usePlayerStore = defineStore("player", {
         }
 
         const settings = useUiStore().settings;
+        const remaining = (this.duration - this.progress) / (audio.playbackRate || 1);
+        const fadeSeconds = Math.min(settings.crossfadeSeconds, 1.2);
+        if (settings.crossfadeEnabled && remaining > 0 && remaining <= fadeSeconds
+            && this.queue[this.index + 1] && this.repeat !== "one" && !audio.paused && fadingTrack !== currentLoadToken) {
+          fadingTrack = currentLoadToken;
+          void fadeOut(remaining * 1000);
+        }
         if (settings.trimSilence && this.duration > 30 && !audio.paused) {
           const left = this.duration - this.progress;
           if (left > 1.5 && left < 25) {
@@ -350,13 +362,17 @@ export const usePlayerStore = defineStore("player", {
         void this.syncTray();
       };
       audio.onpause = () => {
+        if (fadingTrack === currentLoadToken) {
+          cancelFade(this.muted ? 0 : this.volume);
+          fadingTrack = 0;
+        }
         this.isPlaying = false;
         void this.syncPresence();
         this.persistSession();
         void this.syncTray();
       };
       audio.onplaying = () => {
-        if (this.current) useRecentMusicStore().record(this.current, this.playlistSource);
+        this.persistSession();
         stallAt = audio.currentTime;
         stallSince = 0;
         recoverStep = 0;
@@ -461,13 +477,17 @@ export const usePlayerStore = defineStore("player", {
 
     persistSession() {
       if (!this.current || !this.queue.length) return;
-      saveSession({
+      if (this.current.id !== this.queue[this.index]?.id || attachedSourceToken !== currentLoadToken) return;
+      const recent = useRecentMusicStore();
+      if (playbackAccount && recent.accountKey !== playbackAccount) return;
+      const snapshot = saveSession({
+        account: playbackAccount || undefined,
         playlist: this.playlistSource,
         queue: this.queue,
         sourceQueue: this.sourceQueue.length ? this.sourceQueue : this.queue,
         shuffle: this.shuffle,
         index: this.index,
-        progress: this.progress,
+        progress: attachedSourceToken && !pendingSeek && audio.readyState >= 1 ? audio.currentTime : this.progress,
         isWave: this.isWave,
         stationId: this.stationId,
         stationSeeds: this.stationSeeds,
@@ -476,16 +496,24 @@ export const usePlayerStore = defineStore("player", {
         waveBatchId: this.waveBatchId,
         savedAt: Date.now(),
       });
+      if (snapshot && playbackAccount) recent.record(this.current, snapshot);
     },
 
-    async restoreSession(autoplay: boolean) {
-      if (this.current) return false;
-      const data = loadSession();
-      if (!data) return false;
+    async restoreSession(autoplay: boolean, bookmark?: PlayerSession) {
+      if ((!bookmark && this.current) || (bookmark && useTogetherStore().isGuest)) return false;
+      const data = bookmark ?? loadSession();
+      if (!data || (data.account && data.account !== useRecentMusicStore().accountKey)) return false;
       const track = data.queue[data.index];
       if (!track) return false;
+      if (bookmark) {
+        this.persistSession();
+        ++waveRequest;
+        this.waveSessionId = null;
+        radioStarted = false;
+      }
+      playbackAccount = useRecentMusicStore().accountKey;
       this.playlistSource = data.playlist ?? null;
-      this.queue = data.queue;
+      this.queue = [...data.queue];
       this.sourceQueue = data.sourceQueue.length
         ? [...data.sourceQueue]
         : [...data.queue];
@@ -507,7 +535,7 @@ export const usePlayerStore = defineStore("player", {
       if (autoplay) {
         await this.loadCurrent({ startAt: data.progress, autoplay: true });
       }
-      if (this.isWave) void this.armWave();
+      if (this.isWave && this.current?.id === track.id) void this.armWave();
       return true;
     },
 
@@ -522,6 +550,7 @@ export const usePlayerStore = defineStore("player", {
 
     releaseMemory() {
       prefetched.clear();
+      primeAudio(null);
       void api.clearStreamCache().catch(() => undefined);
       releaseMemoryCache();
       this.lyrics = null;
@@ -646,6 +675,7 @@ export const usePlayerStore = defineStore("player", {
       startIndex = 0,
       opts?: { wave?: boolean; batchId?: string | null; playlist?: PlaylistSource },
     ) {
+      this.persistSession();
       ++waveRequest;
       this.playlistSource = opts?.playlist ?? null;
       this.sourceQueue = [...tracks];
@@ -658,7 +688,8 @@ export const usePlayerStore = defineStore("player", {
       await this.loadCurrent();
     },
 
-    async loadCurrent(opts?: { startAt?: number; autoplay?: boolean }) {
+    async loadCurrent(opts?: { startAt?: number; autoplay?: boolean; automatic?: boolean }) {
+      playbackAccount = useRecentMusicStore().accountKey;
       ++lyricsRequest;
       this.lyricsLoading = false;
 
@@ -669,14 +700,16 @@ export const usePlayerStore = defineStore("player", {
       playDiagnostic(token, this.queue[this.index]?.id ?? '', 'select');
       cancelFade(this.muted ? 0 : this.volume);
       cancelPendingAudioSeek();
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
+      if (!opts?.automatic || !audio.ended) {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      }
       this.isPlaying = false;
       await this.performLoad(opts, token);
     },
 
-    async performLoad(opts?: { startAt?: number; autoplay?: boolean }, token = nextSourceToken()) {
+    async performLoad(opts?: { startAt?: number; autoplay?: boolean; automatic?: boolean }, token = nextSourceToken()) {
       if (currentLoadToken !== token) cancelPendingAudioSeek();
       currentLoadToken = token;
       attachedSourceToken = 0;
@@ -739,18 +772,13 @@ export const usePlayerStore = defineStore("player", {
       this.lyricsOrigin = null;
       this.lyricsPick = null;
       const ui = useUiStore().settings;
-      const rapid = Date.now() - lastLoadAt < 900;
-      lastLoadAt = Date.now();
-      const fadeMs =
-        ui.crossfadeEnabled && !rapid
-          ? Math.round(Math.max(0, ui.crossfadeSeconds) * 1000)
-          : 0;
+      const fadeMs = ui.crossfadeEnabled && opts?.automatic
+        ? Math.round(Math.max(0, ui.crossfadeSeconds) * 1000) : 0;
       stallAt = startAt;
       stallSince = 0;
       recoverStep = 0;
       try {
         const started = performance.now();
-        if (fadeMs > 0) await fadeOut(Math.min(fadeMs, 1200));
         if (!isCurrentToken(token)) return;
 
         let source: string | null = null;
@@ -759,7 +787,8 @@ export const usePlayerStore = defineStore("player", {
         this.censorAvailable = false;
 
         if(isLibraryTrack(track.id)) {
-          source=await localTrackSource(track.id);
+          source=prefetched.get(track.id)?.url ?? await localTrackSource(track.id);
+          prefetched.delete(track.id);
           if(!isCurrentToken(token))return;
           this.playingLocal=true;this.currentCodec=null;this.currentBitrate=null;this.currentSource='local-library';
         }
@@ -775,8 +804,7 @@ export const usePlayerStore = defineStore("player", {
         }
 
         if (!source && ui.censorBypass) {
-          await withDeadline(ensureCensorList(), 6000, 'Каталог замен');
-          if (!isCurrentToken(token)) return;
+          void ensureCensorList();
           const replacement = censorUrl(track.id);
           this.censorAvailable = Boolean(replacement);
           if (replacement && !prefersOriginal(track.id)) {
@@ -789,7 +817,7 @@ export const usePlayerStore = defineStore("player", {
         }
 
         const ready = source ? undefined : prefetched.get(track.id);
-        if (ready) {
+        if (ready && !ready.censored && (!ready.local || ui.preferLocalFiles)) {
           prefetched.delete(track.id);
           source = ready.url;
           this.playingLocal = ready.local;
@@ -850,17 +878,18 @@ export const usePlayerStore = defineStore("player", {
         playDiagnostic(token, track.id, 'source-ready');
         const target = this.muted ? 0 : this.volume;
         cancelFade(fadeMs > 0 && autoplay ? 0 : target);
-        audio.src = source;
+        const primed = startAt === 0 && usePrimedAudio(source);
+        if (!primed) audio.src = source;
         audio.playbackRate = this.playbackRate;
         useEqualizerStore().apply();
-        audio.load();
+        if (!primed) audio.load();
         attachedSourceToken = token;
         retryPendingSeek?.();
         if (autoplay && playbackWanted) {
           await withDeadline(safePlay(token), 15000, 'Загрузка аудио');
           if (!isCurrentToken(token)) return;
           if (!playbackWanted) audio.pause();
-          if (fadeMs > 0 && isCurrentToken(token)) {
+          if (fadeMs > 0 && playbackWanted && isCurrentToken(token)) {
             void fadeIn(target, Math.min(fadeMs, 2500));
           }
         } else {
@@ -942,13 +971,40 @@ export const usePlayerStore = defineStore("player", {
         !this.fetchingMore &&
         this.index >= this.queue.length - 2
       ) {
-        await this.extendWave();
+        if (this.queue[this.index + 1]) void this.extendWave();
+        else await this.extendWave();
+      }
+      const nextTrack = this.queue[this.index + 1];
+      if (!nextTrack) { primeAudio(null); return; }
+      const prime = (id: string, url: string) => {
+        if (this.queue[this.index + 1]?.id !== id || this.quality !== quality) return false;
+        primeAudio(url);
+        return true;
+      };
+      if (isLibraryTrack(nextTrack.id)) {
+        let entry = prefetched.get(nextTrack.id);
+        if (!entry) {
+          try {
+            const url = await localTrackSource(nextTrack.id);
+            entry = { url, codec: null, bitrate: null, local: true, censored: false, source: "local-library" };
+            rememberPrefetch(nextTrack.id, entry);
+          } catch {}
+        }
+        if (entry) prime(nextTrack.id, entry.url);
+      } else {
+        const custom = overrideUrl(nextTrack.id);
+        const replacement = ui.censorBypass && !prefersOriginal(nextTrack.id) ? censorUrl(nextTrack.id) : null;
+        const cached = prefetched.get(nextTrack.id);
+        const url = custom || replacement || (cached && !cached.censored && (!cached.local || ui.preferLocalFiles) ? cached.url : null);
+        if (url) prime(nextTrack.id, url);
       }
       const targets = [this.queue[this.index + 1], this.queue[this.index + 2]]
         .filter((track): track is Track => Boolean(track))
         .filter((track) => !isLibraryTrack(track.id) && !prefetched.has(track.id));
       await Promise.all(
         targets.map(async (next) => {
+          const custom = overrideUrl(next.id);
+          if (custom) { prime(next.id, custom); return; }
           if (ui.censorBypass && !prefersOriginal(next.id)) {
             const censored = censorUrl(next.id);
             if (censored) {
@@ -960,7 +1016,7 @@ export const usePlayerStore = defineStore("player", {
                 censored: true,
                 source: "censor-replacement",
               });
-              void api.prefetchStream(censored).catch(() => undefined);
+              if (!prime(next.id, censored)) void api.prefetchStream(censored).catch(() => undefined);
               return;
             }
           }
@@ -978,6 +1034,7 @@ export const usePlayerStore = defineStore("player", {
                   censored: false,
                   source: "local-file",
                 });
+                prime(next.id, convertFileSrc(local));
                 log.info("prefetched from disk", next.title);
                 return;
               }
@@ -992,7 +1049,7 @@ export const usePlayerStore = defineStore("player", {
               censored: false,
               source: stream.source,
             });
-            await api.prefetchStream(stream.url).catch(() => undefined);
+            if (!prime(next.id, proxyStream(stream.url))) await api.prefetchStream(stream.url).catch(() => undefined);
             log.info("prefetched from network", next.title, stream.codec);
           } catch (error) {
             log.warn("prefetch failed", next.title, error);
@@ -1141,11 +1198,12 @@ export const usePlayerStore = defineStore("player", {
       if (quality === this.quality) return;
       this.quality = quality;
       this.persist();
+      prefetched.clear();
+      primeAudio(null);
       if (!this.current) return;
       if (overrideUrl(this.current.id)) return;
       const position = audio.currentTime;
       const wasPlaying = !audio.paused;
-      prefetched.clear();
       await this.loadCurrent({ startAt: position, autoplay: wasPlaying });
     },
 
@@ -1231,7 +1289,7 @@ export const usePlayerStore = defineStore("player", {
       }
 
       if (this.isWave && this.current && !isLibraryTrack(this.current.id)) {
-        await api
+        void api
           .sendFeedback({
             type: auto ? "trackFinished" : "skip",
             track_id: this.current.id,
@@ -1243,12 +1301,18 @@ export const usePlayerStore = defineStore("player", {
       }
 
       if (this.isWave && this.index >= this.queue.length - 2) {
-        await this.extendWave();
+        if (this.queue[this.index + 1]) void this.extendWave();
+        else {
+          const token = currentLoadToken;
+          await this.extendWave();
+          if (token !== currentLoadToken) return;
+        }
       }
 
       if (this.index < this.queue.length - 1) {
+        this.persistSession();
         this.index += 1;
-        await this.loadCurrent();
+        await this.loadCurrent({ automatic: auto });
         return;
       }
 
@@ -1259,7 +1323,7 @@ export const usePlayerStore = defineStore("player", {
         (this.repeat === "all" || ui.repeatPlaylistAlways)
       ) {
         this.index = 0;
-        await this.loadCurrent();
+        await this.loadCurrent({ automatic: auto });
         return;
       }
 
@@ -1429,13 +1493,27 @@ export const usePlayerStore = defineStore("player", {
     },
 
     async extendWave() {
-      if (useTogetherStore().isGuest) return 0;
-      if (this.fetchingMore || !this.isWave) return 0;
-      this.fetchingMore = true;
+      if (useTogetherStore().isGuest || !this.isWave) return 0;
       const request = waveRequest;
+      if (pendingExtension?.request === request) return pendingExtension.promise;
+      this.fetchingMore = true;
+      const promise = this.fetchWaveBatch(request);
+      pendingExtension = { request, promise };
+      try {
+        return await promise;
+      } finally {
+        if (pendingExtension?.promise === promise) {
+          pendingExtension = null;
+          this.fetchingMore = false;
+        }
+      }
+    },
+
+    async fetchWaveBatch(request: number) {
       let added = 0;
       try {
         await this.ensureRadioStarted();
+        if (request !== waveRequest) return 0;
         const station = this.stationId ?? DEFAULT_STATION;
         for (let attempt = 0; attempt < 4 && added === 0; attempt++) {
           const session = this.waveSessionId;
@@ -1475,8 +1553,6 @@ export const usePlayerStore = defineStore("player", {
         if (added === 0) added = await this.rescueWave(station);
       } catch (error) {
         log.warn("extendWave failed", error);
-      } finally {
-        this.fetchingMore = false;
       }
       return added;
     },
@@ -1493,6 +1569,10 @@ export const usePlayerStore = defineStore("player", {
     },
 
     seek(seconds: number) {
+      if (fadingTrack === currentLoadToken) {
+        cancelFade(this.muted ? 0 : this.volume);
+        fadingTrack = 0;
+      }
       if (!this.current || !Number.isFinite(seconds)) return;
       const limit = Number.isFinite(this.duration) && this.duration > 0 ? this.duration : seconds;
       const target = Math.max(0, Math.min(seconds, limit));

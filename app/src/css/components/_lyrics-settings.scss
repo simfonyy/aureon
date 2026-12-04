@@ -3,15 +3,12 @@
   --clip-control-dim: #b8b3c0;
   --clip-control-line: rgba(255, 255, 255, 0.12);
   --clip-control-surface: #1b191f;
-  --clip-slider-track: #413c49;
-  --clip-options-margin: 13px 12px 10px;
   position: absolute;
   z-index: 8;
-  inset: 54px 0;
-  margin: auto;
+  top: 58px;
+  right: 16px;
   width: min(322px, calc(100% - 32px));
-  height: fit-content;
-  max-height: min(calc(100% - 108px), 620px);
+  max-height: min(74vh, calc(100% - 74px), 620px);
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -41,13 +38,8 @@
   letter-spacing: -0.02em;
 }
 
-.lset-quick {
-  padding: 5px 12px 0;
-
-  .lset-switch {
-    min-height: 38px;
-    padding-inline: 0;
-  }
+.lyrics-settings .clip-lyrics-options {
+  margin-inline: 12px;
 }
 
 .lset-reset {

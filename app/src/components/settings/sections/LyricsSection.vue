@@ -35,12 +35,6 @@
     />
 
     <SettingToggle
-      label="Наклон текста и обложки"
-      description="Развернуть строки и карточку трека под углом в окне текста песни."
-      :model-value="ui.settings.lyricsPerspective"
-      @update:model-value="ui.set('lyricsPerspective', $event)"
-    />
-    <SettingToggle
       label="Кнопки рядом с поиском"
       description="Разместить панель управления в строке поиска по тексту."
       :model-value="ui.settings.lyricsToolsInline"

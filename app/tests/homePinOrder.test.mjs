@@ -5,7 +5,7 @@ import { createPinia } from 'pinia';
 import ts from 'typescript';
 
 // Use the real store; requests and notifications are browser adapters only.
-const bridge = { api: { playlistDelete: async () => {} }, notifications: [] };
+const bridge = { uid: 1, api: { playlistDelete: async () => {} }, notifications: [] };
 globalThis.__homePinStoreBridge = bridge;
 const ratingsSource=await readFile(new URL('../src/lib/localRatings.ts',import.meta.url),'utf8');
 const ratingsCode=ts.transpileModule(ratingsSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
@@ -14,11 +14,15 @@ let source = await readFile(new URL('../src/stores/library.ts', import.meta.url)
 const clipsSource = await readFile(new URL('../src/lib/musicClips.ts', import.meta.url), 'utf8');
 const clipsCode = ts.transpileModule(clipsSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
 const clipsUrl = 'data:text/javascript;base64,' + Buffer.from(clipsCode).toString('base64');
+const cacheSource = await readFile(new URL('../src/lib/cache.ts', import.meta.url), 'utf8');
+const cacheCode = ts.transpileModule(cacheSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const cacheUrl = 'data:text/javascript;base64,' + Buffer.from(cacheCode).toString('base64');
 source = source
+  .replace('"@/lib/cache"', JSON.stringify(cacheUrl))
   .replace("'@/lib/localRatings'",JSON.stringify(ratingsUrl))
   .replace('import { Notify } from "quasar";', 'const Notify = { create: (notice: unknown) => globalThis.__homePinStoreBridge.notifications.push(notice) };')
   .replace('import { askText } from "@/lib/dialogs";', 'const askText = options => globalThis.__homePinStoreBridge.askText(options);')
-  .replace('import { useAuthStore } from "./auth";', 'const useAuthStore = () => ({ profile: { uid: 1 } });')
+  .replace('import { useAuthStore } from "./auth";', 'const useAuthStore = () => ({ get profile() { return { uid: globalThis.__homePinStoreBridge.uid }; } });')
   .replace('"@/lib/musicClips"', JSON.stringify(clipsUrl))
   .replace('import { api } from "@/api/client";', 'const api = globalThis.__homePinStoreBridge.api;');
 const code = ts.transpileModule(source, {
@@ -150,4 +154,41 @@ test('saving a mixed queue preserves service track order and retries the existin
   assert.deepEqual(store.membership[47], ['22', '19']);
   assert.equal(store.queuePlaylistDraft, null);
   assert.equal(queue.length, 4);
+});
+
+test('ratings survive partial and offline refreshes; authoritative empty likes clear the account', async t => {
+  bridge.uid = 901;
+  const { store } = storedLibrary(t);
+  const offline = async () => { throw Error('offline'); };
+  Object.assign(bridge.api, { likedIds: async () => ['7'], dislikedIds: async () => ['8'], playlists: async () => [] });
+  await store.init();
+  Object.assign(bridge.api, { likedIds: offline, dislikedIds: async () => ['9'] });
+  const restarted = useLibraryStore(createPinia());
+  await restarted.init();
+  assert.equal(restarted.liked('7:100'), true);
+  assert.deepEqual(restarted.dislikedIds, ['9']);
+  bridge.api.likedIds = async () => [];
+  await restarted.init();
+  assert.deepEqual(restarted.likedIds, []);
+});
+
+test('ratings refresh preserves a newer vote and discards old account responses', async t => {
+  const { store } = storedLibrary(t);
+  bridge.uid = 902;
+  let reply;
+  Object.assign(bridge.api, { likedIds: () => new Promise(resolve => { reply = resolve; }),
+    dislikedIds: async () => [], playlists: async () => [], setLike: async () => true });
+  const first = store.init();
+  await store.toggleLike({ id: '12:45' });
+  reply(['11']);
+  await first;
+  assert.deepEqual(new Set(store.likedIds), new Set(['11','12']));
+  const stale = store.init();
+  bridge.uid = 903;
+  Object.assign(bridge.api, { likedIds: async () => ['90'] });
+  await store.init();
+  reply(['11','12','13']);
+  await stale;
+  assert.deepEqual(store.likedIds, ['90']);
+  assert.equal(store.loading, false);
 });
