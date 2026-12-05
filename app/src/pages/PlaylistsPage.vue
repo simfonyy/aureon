@@ -3,7 +3,7 @@
     <q-scroll-area class="scroll-page-area">
       <div class="scroll-page-inner">
         <header class="collection-heading">
-          <h1>Коллекция</h1>
+          <h1 class="h1 q-ma-none">Коллекция</h1>
           <div class="col" />
           <button class="btn-solid" type="button" @click="createPlaylist">
             <Icon name="plus" :size="15" />
@@ -462,7 +462,6 @@ onMounted(() => {
 
 <style scoped>
 .collection-heading { display:flex; align-items:center; gap:12px; padding:16px 0; }
-.collection-heading h1 { margin:0; font-size:clamp(34px,5vw,62px); line-height:1.05; letter-spacing:-.05em; }
 .collection-tabs { display:flex; flex-wrap:wrap; gap:4px 22px; margin:20px 0; border-bottom:1px solid var(--line); }
 .collection-tabs button { padding:10px 0; border:0; border-bottom:2px solid transparent; background:transparent; font:inherit; color:var(--fg-dim); cursor:pointer; }
 .collection-tabs button[aria-pressed="true"] { color:var(--fg); border-color:var(--accent); }

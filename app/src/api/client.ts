@@ -261,7 +261,7 @@ export const api = {
 
   clearGlobalHotkeys: () => call<void>("clear_global_hotkeys"),
 
-  enterMiniPlayer: (width?: number, height?: number, pinned = true) =>
+  enterMiniPlayer: (width?: number, height?: number, pinned = false) =>
     call<void>("enter_mini_player", {
       width: width ?? null,
       height: height ?? null,
@@ -272,10 +272,10 @@ export const api = {
     call<void>("resize_mini_player", { width, height }),
 
   dockMiniPlayer: (expanded: boolean, wasDocked: boolean, width: number, height: number) =>
-    call<'left' | 'right' | null>('dock_mini_player', { expanded, wasDocked, width, height }),
+    call<'left' | 'right' | 'moving' | null>('dock_mini_player', { expanded, wasDocked, width, height }),
 
   exitMiniPlayer: () => call<void>("exit_mini_player"),
-  pinMiniPlayer: (pinned: boolean, allWindows: boolean) => call<void>("pin_mini_player", { pinned, allWindows }),
+  pinMiniPlayer: (pinned: boolean) => call<void>("pin_mini_player", { pinned }),
 
   exportTextFile: (name: string, content: string, dir?: string | null) =>
     call<string>("export_text_file", { name, content, dir: dir || null }),

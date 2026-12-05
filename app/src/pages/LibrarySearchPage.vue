@@ -2,7 +2,7 @@
   <div class="libsearch-page">
     <div class="page-head libsearch-head">
       <div>
-        <h1>Библиотека</h1>
+        <h1 class="h1 q-ma-none">Библиотека</h1>
         <p class="faint t-13 libsearch-sub">
           {{ index.length }} уникальных треков из
           {{ sources.length }} источников
@@ -378,7 +378,6 @@ onMounted(() => {
 @media (prefers-reduced-motion:no-preference) {
   .filter-reveal { transition:grid-template-rows 200ms ease-out, opacity 160ms ease-out, transform 200ms ease-out; }
 }
-.libsearch-head h1 { margin:0; font-size:clamp(34px,5vw,62px); line-height:1.1; letter-spacing:-.05em; }
 .library-query { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .library-query:focus-within { border-color:var(--accent); }
 .library-query .libsearch-input { flex:1; min-width:0; border:0; background:transparent; }

@@ -13,8 +13,6 @@ pub fn close_to_tray() -> bool {
 }
 
 fn reveal<R: Runtime>(app: &AppHandle<R>) {
-    #[cfg(windows)]
-    crate::mini::clear_attachment(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -24,8 +22,6 @@ fn reveal<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
-    #[cfg(windows)]
-    crate::mini::clear_attachment(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
         let _ = app.emit("app://hidden", ());

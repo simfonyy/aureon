@@ -918,9 +918,6 @@ onMounted(() => {
     onShown: () => {
       panels.hidden = false;
     },
-    onMiniDetached: () => {
-      panels.miniPinned = false;
-    },
   });
 });
 

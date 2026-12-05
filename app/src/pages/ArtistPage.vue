@@ -1,5 +1,5 @@
 <template>
-  <q-page class="scroll-page">
+  <q-page class="scroll-page artist-page">
     <q-scroll-area class="scroll-page-area" @scroll="onScroll">
       <div class="scroll-page-inner">
         <div v-if="loading" class="flex flex-center" style="height: 300px">

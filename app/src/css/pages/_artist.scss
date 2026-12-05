@@ -1,3 +1,9 @@
+.artist-page {
+  .q-scrollarea__content { width: 100%; max-width: 100%; }
+  .head-title { overflow-wrap: anywhere; }
+  .head-chips-links { flex-wrap: wrap; }
+}
+
 .artist-all-button {
   display: inline-flex;
   align-items: center;

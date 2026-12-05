@@ -12,7 +12,6 @@ export interface TrayHandlers {
   onLike: () => void;
   onHidden: () => void;
   onShown: () => void;
-  onMiniDetached: () => void;
 }
 
 let bound = false;
@@ -28,7 +27,6 @@ export async function bindTrayEvents(handlers: TrayHandlers): Promise<void> {
     unlisteners.push(await listen("tray://like", () => handlers.onLike()));
     unlisteners.push(await listen("app://hidden", () => handlers.onHidden()));
     unlisteners.push(await listen("app://shown", () => handlers.onShown()));
-    unlisteners.push(await listen("mini://detached", () => handlers.onMiniDetached()));
     log.info("tray events bound");
   } catch (error) {
     log.warn("tray events failed", error);

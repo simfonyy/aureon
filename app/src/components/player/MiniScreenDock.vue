@@ -50,6 +50,10 @@ function update() {
     const expand = wanted;
     const edge = await api.dockMiniPlayer(expand, Boolean(side.value), ui.settings.miniWidth, ui.settings.miniHeight);
     if (disposed) return;
+    if (edge === 'moving') {
+      scheduleGeometryCheck();
+      return;
+    }
     side.value = edge;
     expanded.value = Boolean(edge && expand);
     if (!edge) wanted = false;
@@ -65,6 +69,7 @@ function scheduleCollapse() {
   window.clearTimeout(leaveTimer);
   leaveTimer = window.setTimeout(() => {
     if (document.querySelector('.mini-screen-dock:hover, .mini-screen-dock :focus-visible')) return;
+    if (panels.pinBusy) { scheduleCollapse(); return; }
     wanted = false;
     update();
   }, 220);
@@ -94,14 +99,15 @@ function volume(event: WheelEvent) {
   if (change) player.setVolume(Math.max(0, Math.min(1, (player.muted ? 0 : player.volume) - change)));
 }
 
+function scheduleGeometryCheck() {
+  window.clearTimeout(movedTimer);
+  movedTimer = window.setTimeout(update, 180);
+}
+
 onMounted(async () => {
   try {
     const win = getCurrentWindow();
-    const onGeometryChange = () => {
-      window.clearTimeout(movedTimer);
-      movedTimer = window.setTimeout(update, 180);
-    };
-    for (const subscribe of [() => win.onMoved(onGeometryChange), () => win.onResized(onGeometryChange)]) {
+    for (const subscribe of [() => win.onMoved(scheduleGeometryCheck), () => win.onResized(scheduleGeometryCheck)]) {
       const stop = await subscribe();
       if (disposed) { stop(); return; }
       listeners.push(stop);
@@ -117,7 +123,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
-.mini-screen-dock { position: fixed; inset: 0; display: flex; align-items: stretch; background: var(--surface); color: var(--fg); }
+.mini-screen-dock { position: fixed; inset: 0; display: flex; align-items: stretch; overflow: hidden; border-radius: 16px; background: var(--surface); color: var(--fg); }
 .mini-screen-dock.right { flex-direction: row-reverse; }
 .dock-cover { position: relative; overflow: hidden; display: grid; flex: 0 0 60px; place-items: center; background: var(--surface-2); }
 .mini-screen-dock button { border: 0; padding: 0; color: inherit; cursor: pointer; }

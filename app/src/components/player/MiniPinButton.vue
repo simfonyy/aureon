@@ -8,13 +8,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import Icon from "@/components/Icon.vue";
-import { usePanelsStore, windowPinSupported } from "@/stores/panels";
-import { useUiStore } from "@/stores/ui";
+import { usePanelsStore } from "@/stores/panels";
 
 const panels = usePanelsStore();
-const ui = useUiStore();
-const label = computed(() => {
-  if (windowPinSupported && !ui.settings.miniPinAllWindows) return panels.miniPinned ? "Открепить от окна" : "Закрепить за окном под плеером";
-  return panels.miniPinned ? "Открепить от переднего плана" : "Закрепить поверх окон";
-});
+const label = computed(() => panels.miniPinned ? "Снять закрепление" : "Поверх всех окон");
 </script>

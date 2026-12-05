@@ -6,12 +6,10 @@
     </div>
 
     <CreativePreferences />
-    <SettingToggle v-if="windowPinSupported" :model-value="ui.settings.miniPinAllWindows"
-      label="Закреплять поверх всех окон"
-      :description="ui.settings.miniPinAllWindows
-        ? 'Нажми булавку в мини-плеере, чтобы он оставался на экране при переключении приложений.'
-        : 'Перетащи мини-плеер на нужное окно и нажми булавку. Он будет двигаться и сворачиваться вместе с этим окном.'"
-      @update:model-value="ui.set('miniPinAllWindows', $event)" />
+    <SettingToggle :model-value="ui.settings.miniPinned"
+      label="Поверх всех окон"
+      description="Сохранять мини-плеер поверх других окон. Режим можно переключить булавкой."
+      @update:model-value="ui.set('miniPinned', $event)" />
     <SettingToggle :model-value="ui.settings.miniLyricsVisible" label="Строка песни"
       description="Показывать текущую строку на месте имени исполнителя, когда у песни есть текст с синхронизацией."
       @update:model-value="ui.set('miniLyricsVisible', $event)" />
@@ -41,7 +39,6 @@ import CreativePreferences from '@/components/creative/CreativePreferences.vue';
 import CassetteMiniPlayer from '@/components/creative/CassetteMiniPlayer.vue';
 import {useCreativeStore} from '@/stores/creative';
 import { useUiStore } from "@/stores/ui/index";
-import { windowPinSupported } from "@/stores/panels";
 
 const ui = useUiStore();
 const creative=useCreativeStore();

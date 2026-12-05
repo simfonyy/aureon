@@ -1,16 +1,5 @@
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(windows)]
-mod attachment;
-
-#[cfg(windows)]
-pub fn clear_attachment<R: tauri::Runtime>(app: &AppHandle<R>) {
-    use tauri::Emitter;
-    if attachment::detach(false) {
-        let _ = app.emit_to("main", "mini://detached", ());
-    }
-}
-
 static MINI_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(windows)]
@@ -36,6 +25,26 @@ pub fn resize_outline(window: &tauri::Window, event: &tauri::WindowEvent) {
     };
     if let (Ok(hwnd), Ok(scale)) = (window.hwnd(), window.scale_factor()) {
         update_outline(hwnd, size, scale);
+    }
+}
+
+#[cfg(windows)]
+fn moving_window(window: windows::Win32::Foundation::HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO, GUI_INMOVESIZE,
+    };
+    let thread = unsafe { GetWindowThreadProcessId(window, None) };
+    if thread == 0 {
+        return false;
+    }
+    let mut info = GUITHREADINFO {
+        cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        GetGUIThreadInfo(thread, &mut info).is_ok()
+            && (info.flags.0 & GUI_INMOVESIZE.0) != 0
+            && info.hwndMoveSize == window
     }
 }
 
@@ -90,7 +99,7 @@ pub fn enter_mini_player(
     let _ = win.unmaximize();
     win.set_resizable(false).map_err(|e| e.to_string())?;
     force_size(&win, width, height)?;
-    win.set_always_on_top(!cfg!(windows) && pinned.unwrap_or(true)).map_err(|e| e.to_string())?;
+    win.set_always_on_top(pinned.unwrap_or(false)).map_err(|e| e.to_string())?;
     MINI_ACTIVE.store(true, Ordering::Release);
     #[cfg(windows)]
     if let (Ok(hwnd), Ok(size), Ok(scale)) = (win.hwnd(), win.outer_size(), win.scale_factor()) {
@@ -136,9 +145,8 @@ pub fn dock_mini_player(
         return Ok(None);
     }
     #[cfg(windows)]
-    if attachment::active() {
-        if was_docked { resize_mini_player(app, width, height)?; }
-        return Ok(None);
+    if win.hwnd().ok().is_some_and(moving_window) {
+        return Ok(Some("moving"));
     }
     let monitor = win
         .current_monitor()
@@ -187,28 +195,17 @@ pub fn dock_mini_player(
 }
 
 #[tauri::command]
-pub fn pin_mini_player(app: AppHandle, pinned: bool, all_windows: Option<bool>) -> Result<(), String> {
-    if !MINI_ACTIVE.load(Ordering::Acquire) { return Err("Мини-плеер закрыт".to_string()); }
-    let win = window_of(&app)?;
-    #[cfg(windows)]
-    {
-        if pinned && !all_windows.unwrap_or(false) {
-            let mini = win.hwnd().map_err(|e| e.to_string())?;
-            return attachment::attach(app, mini);
-        }
-        attachment::detach(true);
+pub fn pin_mini_player(app: AppHandle, pinned: bool) -> Result<(), String> {
+    if !MINI_ACTIVE.load(Ordering::Acquire) {
+        return Err("Мини-плеер закрыт".to_string());
     }
-    #[cfg(not(windows))]
-    let _ = all_windows;
-    win.set_always_on_top(pinned).map_err(|e| e.to_string())
+    window_of(&app)?.set_always_on_top(pinned).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn exit_mini_player(app: AppHandle) -> Result<(), String> {
     let win = window_of(&app)?;
 
-    #[cfg(windows)]
-    attachment::detach(true);
     win.set_always_on_top(false).map_err(|e| e.to_string())?;
     MINI_ACTIVE.store(false, Ordering::Release);
     #[cfg(windows)]

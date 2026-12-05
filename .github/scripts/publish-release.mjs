@@ -258,7 +258,9 @@ async function publish(version, state) {
   await verifyTag(version, state.current);
   const main = await api('/git/ref/heads/main');
   if (main.object?.sha !== state.current) fail('main moved during publication; the complete release remains a draft.');
-  const published = await api(`/releases/${release.id}`, { method: 'PATCH', body: { draft: false, prerelease: false, make_latest: 'true' } });
+  const published = await api(`/releases/${release.id}`, { method: 'PATCH', body: {
+    tag_name: `v${version}`, target_commitish: state.current, draft: false, prerelease: false, make_latest: 'true',
+  } });
   if (published.draft || published.prerelease || published.tag_name !== `v${version}`) fail('GitHub did not publish the expected stable release.');
   await verifyAssets(published.id, files);
   const latest = await api('/releases/latest');

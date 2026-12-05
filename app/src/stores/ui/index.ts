@@ -303,7 +303,6 @@ export const useUiStore = defineStore("ui", {
       this.settings.miniHoverControls = d.miniHoverControls;
       this.settings.miniWidth = d.miniWidth;
       this.settings.miniPinned = d.miniPinned;
-      this.settings.miniPinAllWindows = d.miniPinAllWindows;
       this.settings.miniLyricsVisible = d.miniLyricsVisible;
       this.settings.miniHeight = d.miniHeight;
       this.apply();

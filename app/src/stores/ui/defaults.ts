@@ -91,7 +91,6 @@ export interface InterfaceSettings {
   playerMetaWidth: number;
   miniShowTime: boolean;
   miniPinned: boolean;
-  miniPinAllWindows: boolean;
   miniLyricsVisible: boolean;
   miniVisualizer: boolean;
   miniHoverControls: boolean;
@@ -217,8 +216,7 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   playerEditMode: false,
   playerMetaWidth: 260,
   miniShowTime: true,
-  miniPinned: true,
-  miniPinAllWindows: false,
+  miniPinned: false,
   miniLyricsVisible: false,
   miniVisualizer: true,
   miniHoverControls: true,

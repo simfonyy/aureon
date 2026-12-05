@@ -2,8 +2,6 @@ import { defineStore } from "pinia";
 import { Notify } from "quasar";
 import { api } from "@/api/client";
 
-export const windowPinSupported = /Windows/i.test(navigator.userAgent);
-
 export const usePanelsStore = defineStore("panels", {
   state: () => ({
     queueOpen: false,
@@ -33,12 +31,13 @@ export const usePanelsStore = defineStore("panels", {
       try {
         const { useUiStore } = await import("@/stores/ui/index");
         const ui = useUiStore();
+        const pinned = ui.settings.miniPinned;
         await api.enterMiniPlayer(
           ui.settings.miniWidth,
           ui.settings.miniHeight,
-          !windowPinSupported && ui.settings.miniPinned,
+          pinned,
         );
-        this.miniPinned = !windowPinSupported && ui.settings.miniPinned;
+        this.miniPinned = pinned;
         this.mini = true;
       } catch (e) {
         this.mini = false;
@@ -54,7 +53,7 @@ export const usePanelsStore = defineStore("panels", {
     },
 
     async exitMini() {
-      if (this.miniBusy || !this.mini) return;
+      if (this.miniBusy || this.pinBusy || !this.mini) return;
       this.miniBusy = true;
       try {
         await api.exitMiniPlayer();
@@ -74,9 +73,9 @@ export const usePanelsStore = defineStore("panels", {
         const { useUiStore } = await import("@/stores/ui/index");
         const ui = useUiStore();
         const pinned = !this.miniPinned;
-        await api.pinMiniPlayer(pinned, ui.settings.miniPinAllWindows);
+        await api.pinMiniPlayer(pinned);
         this.miniPinned = pinned;
-        if (!windowPinSupported) ui.set("miniPinned", pinned);
+        ui.set("miniPinned", pinned);
       } catch (error) {
         Notify.create({ type: "warning", message: error instanceof Error ? error.message : "Не удалось закрепить мини-плеер" });
       } finally {
