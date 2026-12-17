@@ -9,6 +9,12 @@ import { createRenderer, h, nextTick, reactive } from 'vue';
 
 const data = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const js = source => ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const metricsUrl = data(js(await readFile(new URL('../src/lib/trackMetrics.ts', import.meta.url), 'utf8')));
+const { trackRowHeight } = await import(metricsUrl);
+test('virtual chart uses the rendered track heights for every density', () => {
+  assert.deepEqual(['compact', 'comfortable', 'spacious'].map(value => trackRowHeight(value)), [44, 52, 58]);
+  assert.equal(trackRowHeight('compact', true), 50);
+});
 const helperUrl = data(js(await readFile(new URL('../src/lib/homeDiscovery.ts', import.meta.url), 'utf8')));
 const { discoveryAlbums, discoveryChart, discoveryCacheKey, releaseDateLabel } = await import(helperUrl);
 const album = (id = '1') => ({ id, title: `Альбом ${id}`, artists: [{ id: '2', name: 'Артист' }], cover_url: null, year: 2026, release_date: '2026-11-02T00:00:00+03:00' });
@@ -43,6 +49,8 @@ const fixtureUrl = data(`
 import {h} from '${vueUrl}';
 const f=()=>globalThis.__homeDiscoveryFixture;
 export const api={homeDiscovery:()=>f().api.homeDiscovery(),album:id=>f().api.album(id)};
+export const phoneLayout = false;
+export const useUiStore = () => ({ settings: { density: 'comfortable' } });
 export const useAuthStore=()=>f().auth;
 export const usePlayerStore=()=>f().player;
 export const useRouter=()=>({push:path=>f().routes.push(path)});
@@ -56,7 +64,7 @@ export default {props:['label','track','index'],emits:['play'],setup(props,{slot
 const source = await readFile(new URL('../src/components/home/HomeDiscovery.vue', import.meta.url), 'utf8');
 const parsed = parse(source); assert.deepEqual(parsed.errors, []);
 const compiled = compileScript(parsed.descriptor, { id: 'home-discovery-test', inlineTemplate: true });
-const code = js(compiled.content).replace(/from\s+(['"])([^'"]+)\1/g, (_, quote, id) => `from '${id === 'vue' ? vueUrl : id === '@/lib/homeDiscovery' ? helperUrl : fixtureUrl}'`);
+const code = js(compiled.content).replace(/from\s+(['"])([^'"]+)\1/g, (_, quote, id) => `from '${id === 'vue' ? vueUrl : id === '@/lib/homeDiscovery' ? helperUrl : id === '@/lib/trackMetrics' ? metricsUrl : fixtureUrl}'`);
 const HomeDiscovery = (await import(data(code))).default;
 function node(type, text = '') { return { type, text, children: [], props: {}, parent: null }; }
 const renderer = createRenderer({
@@ -77,7 +85,7 @@ function mount(fixture) {
   return { root, close: () => app.unmount(), click: label => { const button = descendants(root).find(row => row.type === 'button' && (text(row) === label || row.props['aria-label'] === label)); assert.ok(button, `button ${label}`); return button.props.onClick({ stopPropagation() {} }); } };
 }
 function fixture(request) {
-  return { auth: reactive({ profile: { uid: 11 } }), cache: new Map(), notices: [], routes: [], played: [], api: { homeDiscovery: request, album: async () => ({ tracks: [] }) }, player: { current: null, playQueue: async function (...args) { globalThis.__homeDiscoveryFixture.played.push(args); } } };
+  return { auth: reactive({ profile: { uid: 11 } }), cache: new Map(), notices: [], routes: [], played: [], api: { homeDiscovery: request, album: async () => ({ tracks: [] }) }, player: { current: null, reservePlayback: () => () => true, playQueue: async function (...args) { globalThis.__homeDiscoveryFixture.played.push(args); } } };
 }
 
 test('Russia chart ignores the old geo chart cache and restores only the Russia-scoped cache', async () => {

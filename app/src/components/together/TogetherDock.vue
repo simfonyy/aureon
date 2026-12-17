@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
 import TogetherPeers from "@/components/together/TogetherPeers.vue";
@@ -131,7 +131,14 @@ const place = ref(loadPlace(DOCK_POS_KEY));
 
 let from = { x: 0, y: 0, left: 0, top: 0 };
 let moved = false;
-let reactionTimer: ReturnType<typeof setInterval> | undefined;
+watch(() => together.reactions[0]?.at, (oldest, _, cleanup) => {
+  if (oldest === undefined) return;
+  const timer = setTimeout(() => {
+    const cutoff = Date.now() - 5000;
+    together.reactions = together.reactions.filter(reaction => reaction.at > cutoff);
+  }, Math.max(0, oldest + 5000 - Date.now()));
+  cleanup(() => clearTimeout(timer));
+}, { immediate: true });
 
 const mask = "\u2022".repeat(12);
 const waiting = computed(() => together.waiting.length > 0);
@@ -161,7 +168,6 @@ const style = computed(() =>
 );
 
 onMounted(() => {
-  reactionTimer=setInterval(()=>{together.reactions=together.reactions.filter(r=>Date.now()-r.at<5000);},1000);
   void together.init();
   try {
     open.value = localStorage.getItem(DOCK_KEY) === "1";
@@ -169,7 +175,7 @@ onMounted(() => {
   window.addEventListener("resize", keepInside);
 });
 
-onBeforeUnmount(() => { clearInterval(reactionTimer); window.removeEventListener("resize", keepInside); });
+onBeforeUnmount(() => { window.removeEventListener("resize", keepInside); });
 
 function toggle() {
   open.value = !open.value;

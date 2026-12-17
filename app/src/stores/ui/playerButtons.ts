@@ -8,7 +8,6 @@ export type PlayerButtonId =
   | "dislike"
   | "sleep"
   | "mini"
-  | "queue"
   | "lyrics"
   | "speed"
   | "quality"
@@ -80,12 +79,6 @@ export const playerButtonCatalog: PlayerButtonMeta[] = [
     hint: "Панель с текстом",
   },
   {
-    id: "queue",
-    label: "Очередь",
-    icon: "queue",
-    hint: "Список воспроизведения",
-  },
-  {
     id: "mini",
     label: "Мини-плеер",
     icon: "mini",
@@ -137,7 +130,6 @@ export const playerButtonOrder: PlayerButtonId[] = [
   "next",
   "repeat",
   "lyrics",
-  "queue",
   "mini",
   "sleep",
   "speed",
@@ -165,7 +157,6 @@ export const defaultPlayerButtonSlots: PlayerButtonSlots = {
   next: "center",
   repeat: "center",
   lyrics: "right",
-  queue: "right",
   mini: "right",
   sleep: "off",
   speed: "off",

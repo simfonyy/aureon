@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { createPinia, defineStore, setActivePinia } from 'pinia';
-import { watch } from 'vue';
+import { toRaw, watch } from 'vue';
 
 const compile = source => ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -52,7 +52,7 @@ async function fixture(native = async (command,{id}) => command === 'library_tra
   const helpers = await import('data:text/javascript;base64,' + Buffer.from(helperCode).toString('base64'));
   const forbiddenCensor = name => (...args) => { censorCalls.push([name,args]); return name === 'ensureCensorList' ? Promise.resolve() : null; };
   const bindings = {
-    ...platform, ...helpers, defineStore, watch, audio,
+    ...platform, ...helpers, defineStore, toRaw, watch, audio,
     Notify:{ create:entry => notifications.push(entry) },
     api:new Proxy({}, { get:(_,name) => async(...args) => {
       // Discord status stays in the native process, unlike catalog endpoints.

@@ -322,7 +322,7 @@ impl Yandex {
         if let Some(b) = batch_id {
             url.push_str(&format!("?batch-id={b}"));
         }
-        let mut body = serde_json::json!({ "type": kind, "from": "mashiro" });
+        let mut body = serde_json::json!({ "type": kind, "from": "aureon" });
         if let Some(t) = track_id {
             body["trackId"] = serde_json::json!(t);
         }

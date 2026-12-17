@@ -86,7 +86,10 @@ export function saveSession(session: PlayerSession): PlayerSession {
     sourceQueue: source,
     index: trimmed.index,
   };
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(payload)); } catch {}
+  try {
+    const stored = session.shuffle ? payload : { ...payload, sourceQueue: undefined };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(stored));
+  } catch {}
   return payload;
 }
 

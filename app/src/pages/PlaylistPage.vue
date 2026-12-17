@@ -1,398 +1,298 @@
 <template>
-  <q-page class="playlist-page">
-    <div class="playlist-page-header" :class="{ collapsed: headerCollapsed }">
-      <div class="page-head">
-        <div
-          class="cover head-cover playlist-cover"
-          :title="tracks.length ? 'Слушать плейлист' : ''"
-          @click="playFrom(0)"
-        >
-          <img loading="lazy" decoding="async" v-if="cover" :src="cover" />
-          <Icon v-else name="queue" :size="42" class="faint" />
-          <div v-if="tracks.length" class="playlist-cover-play">
-            <Icon name="play" :size="20" />
-          </div>
-        </div>
-
-        <div class="head-info">
-          <div class="head-kind">
-            Плейлист
-            <span v-if="isPinned" class="head-pin-mark">
-              <Icon name="pin" :size="12" />
-              закреплён
-            </span>
-          </div>
-
-          <input
-            v-if="editing"
-            ref="titleInput"
-            v-model="draftTitle"
-            class="head-title head-title-input"
-            type="text"
-            spellcheck="false"
-            maxlength="120"
-            @keyup.enter="commitTitle"
-            @keyup.esc="cancelTitle"
-            @blur="commitTitle"
-          />
+  <q-page class="scroll-page catalog-page playlist-page" :style="paletteStyle">
+    <q-virtual-scroll
+      :key="kind"
+      ref="virtualRef"
+      class="catalog-scroll track-virtual"
+      :items="rows"
+      :virtual-scroll-item-size="rowSize"
+      :virtual-scroll-slice-size="24"
+      :virtual-scroll-sticky-size-start="tracks.length ? 52 : 0"
+    >
+      <template #before>
+        <header class="page-head catalog-record">
           <button
-            v-else
-            class="head-title head-title-edit"
+            class="cover head-cover playlist-cover"
             type="button"
-            title="Нажми, чтобы переименовать"
-            @click="beginEdit"
+            :disabled="!tracks.length"
+            :aria-label="'Слушать плейлист ' + title"
+            :title="tracks.length ? 'Слушать плейлист' : ''"
+            @click="playFrom(0)"
           >
-            <span>{{ title }}</span>
-            <Icon class="head-title-pen" name="name" :size="20" />
+            <img v-if="cover && !coverFailed" decoding="async" :src="cover" alt="" @error="coverFailed = true" />
+            <Icon v-else name="queue" :size="42" class="faint" />
+            <span v-if="tracks.length" class="playlist-cover-play">
+              <Icon name="play" :size="20" />
+            </span>
           </button>
 
-          <div class="head-meta">
-            {{ plural(tracks.length, "трек", "трека", "треков") }}
-            <span v-if="totalLabel" class="faint"> · {{ totalLabel }}</span>
-          </div>
+          <div class="head-info">
+            <div class="head-kind">
+              Плейлист
+              <span v-if="isPinned" class="head-pin-mark">
+                <Icon name="pin" :size="12" />
+                закреплён
+              </span>
+            </div>
 
-          <div class="head-actions">
-            <button
-              class="btn-solid"
-              type="button"
-              :disabled="!tracks.length"
-              @click="playFrom(0)"
-            >
-              <Icon name="play" :size="15" />
-              <span>Слушать</span>
-            </button>
-
-            <button
-              class="btn"
-              type="button"
-              :disabled="!tracks.length"
-              @click="shufflePlay"
-            >
-              <Icon name="shuffle" :size="15" />
-              <span>Перемешать</span>
-            </button>
-
-            <button
-              v-if="downloading"
-              class="btn danger-btn"
-              type="button"
-              title="Отменить загрузку плейлиста"
-              @click="cancelDownload"
-            >
-              <q-spinner size="15px" />
-              <span>{{ downloadLabel }}</span>
-              <Icon name="close" :size="14" />
-            </button>
-
+            <input
+              v-if="editing"
+              ref="titleInput"
+              v-model="draftTitle"
+              class="head-title head-title-input"
+              type="text"
+              spellcheck="false"
+              maxlength="120"
+              @keyup.enter="commitTitle"
+              @keyup.esc="cancelTitle"
+              @blur="commitTitle"
+            />
             <button
               v-else
-              class="btn"
+              class="head-title head-title-edit"
               type="button"
-              :class="{ on: fullyDownloaded }"
-              :disabled="!tracks.length || fullyDownloaded"
-              :title="
-                fullyDownloaded
-                  ? 'Плейлист уже скачан целиком'
-                  : 'Скачать все треки плейлиста в отдельную папку'
-              "
-              @click="downloadAll"
+              :style="{ '--title-units': title?.length || 1 }"
+              :title="title + ' · Переименовать плейлист'"
+              @click="beginEdit"
             >
-              <Icon :name="fullyDownloaded ? 'check' : 'download'" :size="15" />
-              <span>{{ downloadLabel }}</span>
+              <span>{{ title }}</span>
+              <Icon class="head-title-pen" name="name" :size="20" />
             </button>
 
+            <div class="head-meta">
+              <span>{{ plural(tracks.length, "трек", "трека", "треков") }}</span>
+              <span v-if="totalLabel">{{ totalLabel }}</span>
+            </div>
+
+            <div class="head-actions">
+              <button
+                class="btn-solid"
+                type="button"
+                :disabled="!tracks.length"
+                @click="playFrom(0)"
+              >
+                <Icon name="play" :size="15" />
+                <span>Слушать</span>
+              </button>
+
+              <button
+                class="icon-btn"
+                type="button"
+                :disabled="!tracks.length"
+                title="Перемешать"
+                @click="shufflePlay"
+              >
+                <Icon name="shuffle" :size="18" />
+              </button>
+
+              <button
+                v-if="downloading"
+                class="btn danger-btn"
+                type="button"
+                title="Отменить загрузку плейлиста"
+                @click="cancelDownload"
+              >
+                <q-spinner size="15px" />
+                <span>{{ downloadLabel }}</span>
+                <Icon name="close" :size="14" />
+              </button>
+
+              <button
+                v-else
+                class="btn"
+                type="button"
+                :class="{ on: fullyDownloaded }"
+                :disabled="!tracks.length || fullyDownloaded"
+                :title="
+                  fullyDownloaded
+                    ? 'Плейлист уже скачан целиком'
+                    : 'Скачать все треки плейлиста в отдельную папку'
+                "
+                @click="downloadAll"
+              >
+                <Icon :name="fullyDownloaded ? 'check' : 'download'" :size="15" />
+                <span>{{ downloadLabel }}</span>
+              </button>
+
+              <button
+                class="icon-btn"
+                type="button"
+                :class="{ on: isPinned }"
+                :title="
+                  isPinned
+                    ? 'Открепить от боковой панели'
+                    : 'Закрепить в боковой панели'
+                "
+                @click="library.togglePin(kindNumber)"
+              >
+                <Icon :name="isPinned ? 'pinOff' : 'pin'" :size="18" />
+              </button>
+
+              <button class="icon-btn" type="button" title="Ещё">
+                <Icon name="moreH" :size="18" />
+                <q-menu class="menu" anchor="bottom left" self="top left">
+                  <div class="menu-body" style="min-width: 232px">
+                    <div class="menu-item" v-close-popup @click="beginEdit">
+                      <Icon name="name" :size="17" />
+                      <span>Переименовать</span>
+                    </div>
+
+                    <div
+                      class="menu-item"
+                      v-close-popup
+                      @click="enqueueAll"
+                      :class="{ disabled: !tracks.length }"
+                    >
+                      <Icon name="addQueue" :size="17" />
+                      <span>Добавить всё в очередь</span>
+                    </div>
+
+                    <div
+                      class="menu-item"
+                      v-close-popup
+                      :class="{ disabled: !tracks.length || fullyDownloaded }"
+                      @click="downloadAll"
+                    >
+                      <Icon name="download" :size="17" />
+                      <span>{{
+                        fullyDownloaded ? "Уже скачано" : "Скачать всё"
+                      }}</span>
+                    </div>
+
+                    <div
+                      v-if="downloading"
+                      class="menu-item danger"
+                      v-close-popup
+                      @click="cancelDownload"
+                    >
+                      <Icon name="close" :size="17" />
+                      <span>Отменить загрузку</span>
+                    </div>
+
+                    <div class="menu-item" v-close-popup @click="playRecommended">
+                      <Icon name="wave" :size="17" />
+                      <span>Похожее на плейлист</span>
+                    </div>
+
+                    <div class="menu-sep" />
+
+                    <div class="menu-item" v-close-popup @click="setPublic(true)">
+                      <Icon name="share" :size="17" />
+                      <span>Сделать публичным</span>
+                    </div>
+
+                    <div
+                      class="menu-item"
+                      v-close-popup
+                      @click="setPublic(false)"
+                    >
+                      <Icon name="person" :size="17" />
+                      <span>Сделать личным</span>
+                    </div>
+
+                    <div class="menu-sep" />
+
+                    <div class="menu-item" v-close-popup @click="clearTracks">
+                      <Icon name="filter" :size="17" />
+                      <span>Очистить плейлист</span>
+                    </div>
+
+                    <div
+                      class="menu-item danger"
+                      v-close-popup
+                      @click="removePlaylist"
+                    >
+                      <Icon name="trash" :size="17" />
+                      <span>Удалить плейлист</span>
+                    </div>
+                  </div>
+                </q-menu>
+              </button>
+            </div>
+          </div>
+        </header>
+        <div v-if="tracks.length" class="playlist-toolbar">
+          <div class="field playlist-filter">
+            <Icon name="search" :size="15" class="faint" />
+            <input
+              v-model="filter"
+              type="text"
+              spellcheck="false"
+              placeholder="Найти в плейлисте"
+            />
             <button
-              class="btn"
+              v-if="filter"
+              class="icon-btn icon-xs"
               type="button"
-              :class="{ on: isPinned }"
-              :title="
-                isPinned
-                  ? 'Открепить от боковой панели'
-                  : 'Закрепить в боковой панели'
-              "
-              @click="library.togglePin(kindNumber)"
+              title="Сбросить"
+              @click="filter = ''"
             >
-              <Icon :name="isPinned ? 'pinOff' : 'pin'" :size="15" />
-              <span>{{ isPinned ? "Открепить" : "Закрепить" }}</span>
-            </button>
-
-            <button class="icon-btn" type="button" title="Ещё">
-              <Icon name="more" :size="18" />
-              <q-menu class="menu" anchor="bottom left" self="top left">
-                <div class="menu-body" style="min-width: 232px">
-                  <div class="menu-item" v-close-popup @click="beginEdit">
-                    <Icon name="name" :size="17" />
-                    <span>Переименовать</span>
-                  </div>
-
-                  <div
-                    class="menu-item"
-                    v-close-popup
-                    @click="enqueueAll"
-                    :class="{ disabled: !tracks.length }"
-                  >
-                    <Icon name="addQueue" :size="17" />
-                    <span>Добавить всё в очередь</span>
-                  </div>
-
-                  <div
-                    class="menu-item"
-                    v-close-popup
-                    :class="{ disabled: !tracks.length || fullyDownloaded }"
-                    @click="downloadAll"
-                  >
-                    <Icon name="download" :size="17" />
-                    <span>{{
-                      fullyDownloaded ? "Уже скачано" : "Скачать всё"
-                    }}</span>
-                  </div>
-
-                  <div
-                    v-if="downloading"
-                    class="menu-item danger"
-                    v-close-popup
-                    @click="cancelDownload"
-                  >
-                    <Icon name="close" :size="17" />
-                    <span>Отменить загрузку</span>
-                  </div>
-
-                  <div class="menu-item" v-close-popup @click="playRecommended">
-                    <Icon name="wave" :size="17" />
-                    <span>Похожее на плейлист</span>
-                  </div>
-
-                  <div class="menu-sep" />
-
-                  <div class="menu-item" v-close-popup @click="setPublic(true)">
-                    <Icon name="share" :size="17" />
-                    <span>Сделать публичным</span>
-                  </div>
-
-                  <div
-                    class="menu-item"
-                    v-close-popup
-                    @click="setPublic(false)"
-                  >
-                    <Icon name="person" :size="17" />
-                    <span>Сделать личным</span>
-                  </div>
-
-                  <div class="menu-sep" />
-
-                  <div class="menu-item" v-close-popup @click="clearTracks">
-                    <Icon name="filter" :size="17" />
-                    <span>Очистить плейлист</span>
-                  </div>
-
-                  <div
-                    class="menu-item danger"
-                    v-close-popup
-                    @click="removePlaylist"
-                  >
-                    <Icon name="trash" :size="17" />
-                    <span>Удалить плейлист</span>
-                  </div>
-                </div>
-              </q-menu>
+              <Icon name="close" :size="13" />
             </button>
           </div>
-        </div>
-      </div>
-    </div>
 
-    <div v-if="loading" class="playlist-loading">
-      <q-spinner size="24px" color="primary" />
-    </div>
-
-    <div v-else class="playlist-tracks-scroll">
-      <div v-if="selectedIds.length" class="select-float">
-        <button
-          class="track-check-box"
-          :class="{ on: allVisibleSelected }"
-          type="button"
-          title="Выбрать все"
-          @click="toggleSelectAllRows"
-        >
-          <Icon v-if="allVisibleSelected" name="check" :size="13" />
-        </button>
-
-        <div class="select-bar-count t-12 w-600">
-          {{ plural(selectedIds.length, "трек", "трека", "треков") }}
-        </div>
-
-        <div class="select-bar-actions">
-          <button
-            class="btn"
-            type="button"
-            :disabled="!selectedIds.length"
-            @click="playRowSelection"
-          >
-            <Icon name="play" :size="14" />
-            <span>Слушать</span>
-          </button>
-
-          <button
-            class="btn"
-            type="button"
-            :disabled="!selectedIds.length"
-            @click="enqueueRowSelection"
-          >
-            <Icon name="addQueue" :size="14" />
-            <span>В очередь</span>
-          </button>
-
-          <button class="btn" type="button" :disabled="!selectedIds.length">
-            <Icon name="playlistAdd" :size="14" />
-            <span>В плейлист</span>
-            <q-menu class="menu" anchor="bottom start" self="top start">
-              <div class="menu-body">
-                <div v-if="!otherPlaylists.length" class="menu-item disabled">
-                  <span>Нет других плейлистов</span>
-                </div>
+          <div v-if="filter" class="playlist-match dim t-12">{{ plural(rows.length, "совпадение", "совпадения", "совпадений") }}</div>
+          <div class="col" />
+          <button class="btn playlist-sort" type="button" :title="'Сортировка · ' + sortLabel">
+            <Icon name="filter" :size="15" />
+            <span>{{ sortLabel }}</span>
+            <Icon name="chevronDown" :size="13" />
+            <q-menu class="menu" anchor="bottom left" self="top left">
+              <div class="menu-body" style="min-width: 220px">
                 <div
-                  v-for="playlist in otherPlaylists"
-                  :key="playlist.kind"
+                  v-for="option in sortOptions"
+                  :key="option.id"
                   class="menu-item"
                   v-close-popup
-                  @click="addRowSelectionTo(playlist.kind)"
+                  @click="sortMode = option.id"
                 >
-                  <div class="cover menu-cover">
-                    <img
-                      v-if="playlist.cover_url"
-                      :src="playlist.cover_url"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <Icon v-else name="queue" :size="14" class="faint" />
-                  </div>
-                  <span class="ellipsis">{{ playlist.title }}</span>
+                  <Icon
+                    :name="sortMode === option.id ? 'check' : 'name'"
+                    :size="16"
+                  />
+                  <span>{{ option.label }}</span>
                 </div>
               </div>
             </q-menu>
           </button>
 
           <button
-            class="btn"
+            class="icon-btn playlist-direction"
             type="button"
-            :disabled="!selectedIds.length || downloading"
-            @click="downloadRowSelection"
+            :title="
+              sortDir === 'asc'
+                ? 'Сейчас по возрастанию - нажми для убывания'
+                : 'Сейчас по убыванию - нажми для возрастания'
+            "
+            @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
           >
-            <Icon name="download" :size="14" />
-            <span>Скачать</span>
-          </button>
-
-          <button
-            v-if="canReorder"
-            class="btn danger-btn"
-            type="button"
-            :disabled="!selectedIds.length"
-            @click="removeRowSelection"
-          >
-            <Icon name="trash" :size="14" />
-            <span>Удалить</span>
-          </button>
-
-          <button
-            class="icon-btn sm"
-            type="button"
-            title="Снять выделение"
-            @click="clearRowSelection"
-          >
-            <Icon name="close" :size="15" />
+            <span class="t-13 w-600">{{ sortDir === "asc" ? "↑" : "↓" }}</span>
           </button>
         </div>
-      </div>
-
-      <div v-if="tracks.length" class="playlist-toolbar">
-        <div class="field playlist-filter">
-          <Icon name="search" :size="15" class="faint" />
-          <input
-            v-model="filter"
-            type="text"
-            spellcheck="false"
-            placeholder="Найти в плейлисте"
-          />
-          <button
-            v-if="filter"
-            class="icon-btn xs"
-            type="button"
-            title="Сбросить"
-            @click="filter = ''"
-          >
-            <Icon name="close" :size="13" />
+        <div v-if="loading" class="playlist-loading">
+          <q-spinner size="24px" color="primary" />
+        </div>
+        <div v-else-if="!rows.length && filter" class="playlist-empty">
+          <Icon name="search" :size="22" class="faint" />
+          <div class="t-13">По запросу «{{ filter }}» ничего нет</div>
+          <button class="btn" type="button" @click="filter = ''">
+            Сбросить поиск
           </button>
         </div>
 
-        <button class="btn" type="button" title="Сортировка">
-          <Icon name="filter" :size="15" />
-          <span>{{ sortLabel }}</span>
-          <Icon name="chevronDown" :size="13" />
-          <q-menu class="menu" anchor="bottom left" self="top left">
-            <div class="menu-body" style="min-width: 220px">
-              <div
-                v-for="option in sortOptions"
-                :key="option.id"
-                class="menu-item"
-                v-close-popup
-                @click="sortMode = option.id"
-              >
-                <Icon
-                  :name="sortMode === option.id ? 'check' : 'name'"
-                  :size="16"
-                />
-                <span>{{ option.label }}</span>
-              </div>
-            </div>
-          </q-menu>
-        </button>
-
-        <button
-          class="btn"
-          type="button"
-          :title="
-            sortDir === 'asc'
-              ? 'Сейчас по возрастанию - нажми для убывания'
-              : 'Сейчас по убыванию - нажми для возрастания'
-          "
-          @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
-        >
-          <span class="t-13 w-600">{{ sortDir === "asc" ? "↑" : "↓" }}</span>
-          <span>{{
-            sortDir === "asc" ? "По возрастанию" : "По убыванию"
-          }}</span>
-        </button>
-
-        <div class="col" />
-
-        <div v-if="filter" class="faint t-12">
-          {{ plural(rows.length, "совпадение", "совпадения", "совпадений") }}
+        <div v-else-if="!tracks.length" class="playlist-empty">
+          <Icon name="queue" :size="22" class="faint" />
+          <div class="t-13">Плейлист пуст</div>
+          <div class="faint t-12">
+            В меню трека выбери «Добавить в плейлист».
+          </div>
+          <button class="btn" type="button" @click="playRecommended">
+            <Icon name="wave" :size="15" />
+            <span>Подобрать похожее</span>
+          </button>
         </div>
-        <div v-else-if="canReorder" class="faint t-12">
-          Перетаскивай треки, чтобы менять порядок
-        </div>
-      </div>
-
-      <div class="head-row">
-        <div style="width: 26px" />
-        <div style="width: 20px; text-align: center">#</div>
-        <div style="width: 38px" />
-        <div class="col">Название</div>
-        <div class="gt-sm" style="width: 190px">Альбом</div>
-        <div style="width: 84px" />
-        <div style="width: 40px; text-align: right">Время</div>
-      </div>
-
-      <q-virtual-scroll
-        v-if="rows.length"
-        ref="virtualRef"
-        v-slot="{ item }"
-        class="track-virtual"
-        :items="rows"
-        :virtual-scroll-item-size="52"
-        :virtual-scroll-slice-size="20"
-        @scroll="onTracksScroll"
-      >
+      </template>
+      <template #default="{ item }">
         <TrackRow
           :key="`${item.track.id}-${item.index}`"
           :track="item.track"
@@ -408,25 +308,103 @@
           @reorder-start="startReorder"
           @toggle-select="toggleRow(item.track, $event)"
         />
-      </q-virtual-scroll>
+      </template>
+    </q-virtual-scroll>
 
-      <div v-else-if="filter" class="playlist-empty">
-        <Icon name="search" :size="22" class="faint" />
-        <div class="t-13">По запросу «{{ filter }}» ничего нет</div>
-        <button class="btn" type="button" @click="filter = ''">
-          Сбросить поиск
-        </button>
+    <div v-if="selectedIds.length" class="select-float">
+      <button
+        class="track-check-box"
+        :class="{ on: allVisibleSelected }"
+        type="button"
+        title="Выбрать все"
+        @click="toggleSelectAllRows"
+      >
+        <Icon v-if="allVisibleSelected" name="check" :size="13" />
+      </button>
+
+      <div class="select-bar-count t-12 w-600">
+        {{ plural(selectedIds.length, "трек", "трека", "треков") }}
       </div>
 
-      <div v-else class="playlist-empty">
-        <Icon name="queue" :size="22" class="faint" />
-        <div class="t-13">Плейлист пуст</div>
-        <div class="faint t-12">
-          Добавляй треки через меню трека - «Добавить в плейлист»
-        </div>
-        <button class="btn" type="button" @click="playRecommended">
-          <Icon name="wave" :size="15" />
-          <span>Подобрать похожее</span>
+      <div class="select-bar-actions">
+        <button
+          class="btn"
+          type="button"
+          :disabled="!selectedIds.length"
+          @click="playRowSelection"
+        >
+          <Icon name="play" :size="14" />
+          <span>Слушать</span>
+        </button>
+
+        <button
+          class="btn"
+          type="button"
+          :disabled="!selectedIds.length"
+          @click="enqueueRowSelection"
+        >
+          <Icon name="addQueue" :size="14" />
+          <span>В очередь</span>
+        </button>
+
+        <button class="btn" type="button" :disabled="!selectedIds.length">
+          <Icon name="playlistAdd" :size="14" />
+          <span>В плейлист</span>
+          <q-menu class="menu" anchor="bottom start" self="top start">
+            <div class="menu-body">
+              <div v-if="!otherPlaylists.length" class="menu-item disabled">
+                <span>Нет других плейлистов</span>
+              </div>
+              <div
+                v-for="playlist in otherPlaylists"
+                :key="playlist.kind"
+                class="menu-item"
+                v-close-popup
+                @click="addRowSelectionTo(playlist.kind)"
+              >
+                <div class="cover menu-cover">
+                  <img
+                    v-if="playlist.cover_url"
+                    :src="playlist.cover_url"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <Icon v-else name="queue" :size="14" class="faint" />
+                </div>
+                <span class="ellipsis">{{ playlist.title }}</span>
+              </div>
+            </div>
+          </q-menu>
+        </button>
+
+        <button
+          class="btn"
+          type="button"
+          :disabled="!selectedIds.length || downloading"
+          @click="downloadRowSelection"
+        >
+          <Icon name="download" :size="14" />
+          <span>Скачать</span>
+        </button>
+
+        <button
+          v-if="canReorder"
+          class="btn danger-btn"
+          type="button"
+          :disabled="!selectedIds.length"
+          @click="removeRowSelection"
+        >
+          <Icon name="trash" :size="14" />
+          <span>Удалить</span>
+        </button>
+
+        <button
+          class="icon-btn icon-sm"
+          type="button"
+          title="Снять выделение"
+          @click="clearRowSelection"
+        >
+          <Icon name="close" :size="15" />
         </button>
       </div>
     </div>
@@ -441,7 +419,7 @@
             </div>
           </div>
           <button
-            class="icon-btn sm"
+            class="icon-btn icon-sm"
             type="button"
             title="Закрыть"
             @click="pickerOpen = false"
@@ -594,6 +572,8 @@
 </template>
 
 <script setup lang="ts">
+import { trackRowHeight } from '@/lib/trackMetrics';
+import { phoneLayout } from '@/lib/phoneLayout';
 import {
   computed,
   onBeforeUnmount,
@@ -609,10 +589,12 @@ import TrackRow from "@/components/TrackRow.vue";
 import { api } from "@/api/client";
 import type { Playlist, Track } from "@/api/types";
 import { artistNames, formatDuration, plural } from "@/lib/format";
-import { readCache, swr, writeCache } from "@/lib/cache";
+import { libraryCacheKeys, readCache, swr, writeCache } from "@/lib/cache";
 import { askConfirm } from "@/lib/dialogs";
+import { useAuthStore } from "@/stores/auth";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
+import { useCoverPalette } from "@/composables/useCoverPalette";
 import { useUiStore } from "@/stores/ui/index";
 
 type SortMode = "custom" | "title" | "artist" | "album" | "duration";
@@ -621,6 +603,9 @@ const props = defineProps<{ kind: string }>();
 const router = useRouter();
 const route = useRoute();
 const player = usePlayerStore();
+const auth = useAuthStore();
+const accountUid = auth.profile?.uid;
+const cacheKeys = libraryCacheKeys(accountUid);
 const library = useLibraryStore();
 const ui = useUiStore();
 const tracks = ref<Track[]>([]);
@@ -645,7 +630,11 @@ const downloadTotal = ref(0);
 const cancelRequested = ref(false);
 const localIds = ref<Set<string>>(new Set());
 const selectedIds = ref<string[]>([]);
-const headerCollapsed = ref(false);
+const rowSize = computed(() => trackRowHeight(ui.settings.density, phoneLayout));
+const selectedSet = computed(() => new Set(selectedIds.value));
+const coverFailed = ref(false);
+const { style: paletteStyle } = useCoverPalette(() => coverFailed.value ? null : cover.value);
+watch(cover, () => { coverFailed.value = false; });
 const virtualRef = ref<{
   scrollTo: (index: number, edge?: string) => void;
 } | null>(null);
@@ -783,17 +772,17 @@ function closePicker() {
 }
 
 const selectedRowTracks = computed(() =>
-  tracks.value.filter((track) => selectedIds.value.includes(track.id)),
+  tracks.value.filter((track) => selectedSet.value.has(track.id)),
 );
 
 const allVisibleSelected = computed(
   () =>
     rows.value.length > 0 &&
-    rows.value.every((row) => selectedIds.value.includes(row.track.id)),
+    rows.value.every((row) => selectedSet.value.has(row.track.id)),
 );
 
 function isRowSelected(track: Track): boolean {
-  return selectedIds.value.includes(track.id);
+  return selectedSet.value.has(track.id);
 }
 
 function clearRowSelection() {
@@ -814,7 +803,7 @@ function toggleRow(track: Track, event?: MouseEvent) {
     }
   }
 
-  selectedIds.value = selectedIds.value.includes(track.id)
+  selectedIds.value = selectedSet.value.has(track.id)
     ? selectedIds.value.filter((id) => id !== track.id)
     : [...selectedIds.value, track.id];
   lastPicked.value = track.id as unknown as number;
@@ -870,7 +859,7 @@ async function removeRowSelection() {
     }
   }
   selectedIds.value = [];
-  writeCache(`playlist.${props.kind}`, tracks.value);
+  writeCache(cacheKeys.tracks(props.kind), tracks.value);
   Notify.create({ message: `Удалено треков: ${removed}` });
 }
 
@@ -960,7 +949,7 @@ async function removeSelected() {
     }
   }
   clearSelection();
-  writeCache(`playlist.${props.kind}`, tracks.value);
+  writeCache(cacheKeys.tracks(props.kind), tracks.value);
   Notify.create({ message: `Удалено треков: ${removed}` });
 }
 
@@ -1105,13 +1094,13 @@ async function playRecommended() {
 }
 
 function syncMeta(nextTitle?: string) {
-  const cached = readCache<Playlist[]>("home.playlists") ?? [];
+  const cached = readCache<Playlist[]>(cacheKeys.playlists) ?? [];
   const updated = cached.map((playlist) =>
     String(playlist.kind) === String(props.kind) && nextTitle
       ? { ...playlist, title: nextTitle }
       : playlist,
   );
-  writeCache("home.playlists", updated);
+  writeCache(cacheKeys.playlists, updated);
   const inStore = library.playlists.find(
     (playlist) => String(playlist.kind) === String(props.kind),
   );
@@ -1160,7 +1149,7 @@ async function clearTracks() {
   if (await library.clearPlaylist(kindNumber.value)) {
     tracks.value = [];
     clearSelection();
-    writeCache(`playlist.${props.kind}`, []);
+    writeCache(cacheKeys.tracks(props.kind), []);
   }
 }
 
@@ -1213,7 +1202,7 @@ function trackPointer(event: PointerEvent) {
     dragOver.value = index;
   }
   const area = document.querySelector<HTMLElement>(
-    ".playlist-tracks-scroll .q-scrollarea__container",
+    ".playlist-page .catalog-scroll",
   );
   if (!area) return;
   const bounds = area.getBoundingClientRect();
@@ -1249,23 +1238,16 @@ function clearReorder() {
   window.removeEventListener("pointercancel", cancelReorder);
 }
 
-function onTracksScroll(event: Event) {
-  const target = event.target as HTMLElement | null;
-  if (!target) return;
-  headerCollapsed.value = target.scrollTop > 24;
-}
-
 function jumpToTrack(id: string) {
   const at = rows.value.findIndex((row) => row.track.id === id);
   if (at < 0) return;
   void nextTick(() => {
     virtualRef.value?.scrollTo(at, "start");
-    headerCollapsed.value = true;
   });
 }
 
 function applyMeta(list: Track[]) {
-  const all = readCache<Playlist[]>("home.playlists") ?? [];
+  const all = readCache<Playlist[]>(cacheKeys.playlists) ?? [];
   const meta = all.find(
     (playlist) => String(playlist.kind) === String(props.kind),
   );
@@ -1274,26 +1256,30 @@ function applyMeta(list: Track[]) {
 }
 
 async function load() {
-  const key = `playlist.${props.kind}`;
+  const kind = props.kind;
+  const key = cacheKeys.tracks(kind);
   const cached = readCache<Track[]>(key) ?? [];
   tracks.value = cached;
   filter.value = "";
-  headerCollapsed.value = false;
+  title.value = "Плейлист";
+  clearRowSelection();
   editing.value = false;
   closePicker();
   applyMeta(cached);
   loading.value = !cached.length;
 
-  void swr<Playlist[]>("home.playlists", () => api.playlists(), {
-    onData: () => applyMeta(tracks.value),
+  void swr<Playlist[]>(cacheKeys.playlists, () => library.requestPlaylists(), {
+    onData: () => { if (kind === props.kind) applyMeta(tracks.value); },
   });
 
-  await swr<Track[]>(key, () => api.playlistTracks(props.kind), {
+  await swr<Track[]>(key, () => api.playlistTracks(kind), {
     onData: (list) => {
+      if (kind !== props.kind) return;
       tracks.value = list;
       applyMeta(list);
     },
     onSettled: () => {
+      if (kind !== props.kind) return;
       loading.value = false;
       void refreshLocal();
       const target = route.query.track;

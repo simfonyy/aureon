@@ -7,7 +7,11 @@
       </button>
     </div>
 
-    <ClipLyricsSettings />
+    <div class="lset-pages" role="group" aria-label="Разделы настроек текста">
+      <button v-for="page in pages" :key="page" type="button" :aria-pressed="section === page" @click="section = page">{{ page }}</button>
+    </div>
+    <div :key="section" class="lset-body">
+    <template v-if="section === 'Текст'">
     <section v-if="timingOffset !== null" class="lset-group" aria-label="Сдвиг текста">
       <div class="lset-timing-heading">
         <div class="lset-group-head">Сдвиг текста</div>
@@ -187,7 +191,8 @@
       </label>
     </div>
 
-    <div class="lset-group">
+    </template>
+    <div v-else-if="section === 'Фон и клип'" class="lset-group">
       <div class="lset-group-head">Фон</div>
 
       <div class="lset-seg">
@@ -247,6 +252,11 @@
           @input="onNum('musicVideoBlur', $event)"
         />
       </label>
+      <ClipLyricsSettings />
+    </div>
+    <template v-else>
+    <div class="lset-group">
+      <div class="lset-group-head">Плеер</div>
       <button
         type="button"
         class="lset-switch"
@@ -348,7 +358,7 @@
     </div>
 
     <div class="lset-group">
-      <div class="lset-group-head">Подвал панели</div>
+      <div class="lset-group-head">Подписи</div>
 
       <button
         type="button"
@@ -394,6 +404,8 @@
         В режиме «Авто» плеер проверяет и дополнительные каталоги. Кнопки вверху меняют источник только для текущего трека.
       </div>
     </div>
+    </template>
+    </div>
   </div>
 </template>
 
@@ -420,6 +432,8 @@ const offsetLabel = computed(() => {
 });
 const ui = useUiStore();
 const s = computed(() => ui.settings);
+const pages = ['Текст', 'Фон и клип', 'Ещё'] as const;
+const section = ref<typeof pages[number]>(ui.settings.musicVideoBackground ? 'Фон и клип' : 'Текст');
 
 type NumericKey =
   | "musicVideoBlur"

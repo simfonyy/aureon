@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import ts from 'typescript';
 const source=await readFile(new URL('../src/lib/lyricsFx/planner.ts',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const {planAccents,sourceFingerprint}=await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const {planAccents,sourceFingerprint,makeFxDocument}=await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const words=Array.from({length:9},(_,i)=>({id:`w${i}`,text:'Акцент',startMs:1000+i*9000,endMs:1600+i*9000,lineId:`l${i}`}));
 const candidates=words.map((word,i)=>({wordId:word.id,type:i%2?'impact':'blood',score:.9-i*.02,reason:'Смысл фразы'}));
 const music={durationMs:90000,method:'spectral-flux+bass-pulse-v1',landmarks:words.map(word=>({timeMs:word.startMs+50,strength:.8,beatStrength:.8}))};
@@ -33,4 +33,16 @@ test('signed URLs do not leak into source keys or invalidate identical content',
  assert.equal(sourceFingerprint('https://cdn.example/song.mp3?token=one'),sourceFingerprint('https://cdn.example/song.mp3?token=two'));
  assert.notEqual(sourceFingerprint('https://cdn.example/song.mp3'),sourceFingerprint('https://cdn.example/other.mp3'));
  assert.equal(sourceFingerprint('http://ymstream.localhost/https%3A%2F%2Fcdn.example%2Fsong.mp3%3Ftoken%3Done'),sourceFingerprint('https://cdn.example/song.mp3?token=two'));
+});
+
+test('lyrics accents preserve original word offsets across labels and blank lines', () => {
+  const timed = (text, start = 0) => ({ text, start, end: start + 100 });
+  const doc = makeFxDocument('привет\n\nмир', [
+    [timed('[Куплет]'), timed('привет ', 30), timed('   ')],
+    [],
+    [timed('мир', 210)],
+  ]);
+  assert.deepEqual(doc.lines, [{ id: 'l0', wordIds: ['l0-w1'] }, { id: 'l2', wordIds: ['l2-w0'] }]);
+  assert.deepEqual(doc.words[0], { id: 'l0-w1', text: 'привет ', startMs: 30, endMs: 130, lineId: 'l0' });
+  assert.equal(doc.transcript, 'привет\n\nмир');
 });

@@ -28,3 +28,23 @@ test('rapid lyric changes retarget one animation without jumps or competing fram
   assert.equal(position, 200);
   assert.equal(frames.size, 0);
 });
+
+test('fractional targets settle on rounded WebView scroll positions at high refresh rates', () => {
+  for (const hz of [60, 120, 180, 240]) {
+    let position = 300;
+    let frame = null;
+    globalThis.requestAnimationFrame = fn => { frame = fn; return 1; };
+    globalThis.cancelAnimationFrame = () => { frame = null; };
+    const scroll = createScrollFollower(() => position, value => { position = Math.round(value); });
+    for (const target of [120.3, 888.9, 0]) {
+      scroll.move(target, true);
+      for (let i = 1; frame && i <= hz * 2; i++) {
+        const step = frame;
+        frame = null;
+        step(i * 1000 / hz);
+      }
+      assert.equal(position, Math.round(target));
+      assert.equal(frame, null);
+    }
+  }
+});

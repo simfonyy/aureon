@@ -17,7 +17,7 @@
         <Icon v-else name="person" :size="23" />
       </button>
     </q-header>
-    <LiquidMetalBackground v-if="liquidAvailable" v-show="!panels.hidden && !panels.mini" :suspended="panels.hidden || panels.mini || background.previewActive" />
+    <LiquidMetalBackground v-if="liquidAvailable" v-show="!panels.hidden && !panels.mini" :suspended="panels.hidden || panels.mini || background.previewActive || player.fullscreen || lyricsVisible" />
     <Transition name="lyrics-ambient">
       <LyricsBackdrop v-if="lyricsVisible && !panels.hidden && !panels.mini" class="lyrics-shell-backdrop" :cover="player.current?.cover_url || ''" :mode="ui.settings.lyricsBackdrop" :blur="ui.settings.lyricsBackgroundBlur" :opacity="ui.settings.lyricsBackgroundOpacity" :motion="ui.settings.lyricsMotion" />
     </Transition>
@@ -27,32 +27,43 @@
         @mousedown="startWindowDrag"
         @dblclick="toggleWindowMaximize"
       >
+        <router-link to="/" class="titlebar-brand" aria-label="Aureon, главная" data-no-drag>
+          <img src="/icons/aureon-256.png" width="28" height="28" alt="" /><strong>Aureon</strong>
+        </router-link>
+        <nav class="page-history" aria-label="История переходов" data-no-drag>
+          <button type="button" aria-label="Назад" :disabled="!canStepBack" @click="router.back()"><Icon name="chevronLeft" :size="17" /></button>
+          <button type="button" aria-label="Вперёд" :disabled="!canStepForward" @click="router.forward()"><Icon name="chevronRight" :size="17" /></button>
+        </nav>
         <div class="topbar-search-wrap" data-no-drag>
-          <div class="searchbar">
+          <button v-if="route.name === 'search'" class="search-commands" type="button" @click="tools.open='commands'">
+            Команды и плейлисты <kbd class="command-shortcut">Ctrl K</kbd>
+          </button>
+          <div v-else class="searchbar">
             <Icon name="search" :size="15" class="faint" />
             <input
               v-model="query"
+              aria-label="Поиск музыки"
               placeholder="Трек, артист или строчка песни"
               @keyup.enter="submitSearch"
             />
             <button type="button" class="command-shortcut" aria-label="Команды и плейлисты" @click="tools.open='commands'">Ctrl K</button>
-            <div v-if="query" class="icon-btn xs round" @click="query = ''">
+            <button v-if="query" type="button" aria-label="Очистить поиск" class="icon-btn icon-xs round" @click="query = ''">
               <Icon name="close" :size="13" />
-            </div>
+            </button>
           </div>
         </div>
         <div class="topbar-drag-space" />
 
-        <div
-          class="icon-btn sm round"
+        <button type="button" aria-label="Очередь" :aria-expanded="rightPanel"
+          class="icon-btn icon-sm round header-queue"
           :class="{ on: rightPanel }"
           @click="rightPanel = !rightPanel"
         >
           <Icon name="queue" :size="17" />
           <q-tooltip>Очередь</q-tooltip>
-        </div>
+        </button>
 
-        <div class="account">
+        <div class="account" role="button" tabindex="0" aria-haspopup="menu" @keydown.enter.self.prevent="($event.currentTarget as HTMLElement).click()" @keydown.space.self.prevent="($event.currentTarget as HTMLElement).click()">
           <div class="account-avatar">
             <img
               v-if="avatarUrl"
@@ -148,7 +159,7 @@
             :ref="element => setNavElement(item.to, element)"
             type="button"
             class="nav nav-motion-item"
-            :class="{ on: route.path === item.to }"
+            :class="{ on: currentNav === item.to }"
             :aria-label="item.label"
             :aria-current="route.path === item.to ? 'page' : undefined"
             @click="router.push(item.to)"
@@ -159,7 +170,7 @@
           <button type="button" class="nav nav-motion-item" aria-label="Локальная музыка" @click="tools.open='library'"><Icon name="note" :size="18"/><span>Локальная музыка</span></button>
         </nav>
 
-        <div v-show="sidebarOpen" class="sidebar-playlists column col">
+        <div v-if="sidebarOpen" class="sidebar-playlists column col">
         <div class="nav-sep" />
 
         <div class="row items-center no-wrap side-head">
@@ -284,7 +295,7 @@
               </div>
               <button
                 type="button"
-                class="icon-btn xs"
+                class="icon-btn icon-xs"
                 title="Вернуть в коллекцию"
                 @click.stop="library.toggleHidden(pl.kind)"
               >
@@ -301,6 +312,7 @@
           </div>
         </q-scroll-area>
         </div>
+        <button class="nav nav-motion-item nav-settings" type="button" aria-label="Настройки" :class="{ selected: route.name === 'settings' }" @click="router.push('/settings')"><Icon name="settings" :size="18" /><span>Настройки</span></button>
       </div>
     </q-drawer>
 
@@ -308,101 +320,12 @@
       v-if="showDesktopDrawers"
       v-model="rightPanel"
       side="right"
-      :width="300"
+      :width="318"
+      :overlay="$q.screen.width < 1120"
       :breakpoint="0"
       class="rightbar"
     >
-      <div class="column full-height" style="overflow: hidden">
-        <div class="side-head">Сейчас играет</div>
-
-        <div v-if="player.current" class="now-block">
-          <div
-            class="cover"
-            style="width: 100%; height: 268px; border-radius: 12px"
-          >
-            <img
-              loading="lazy"
-              decoding="async"
-              v-if="player.current.cover_url"
-              :src="player.current.cover_url"
-            />
-            <Icon v-else name="note" :size="30" class="faint" />
-          </div>
-          <div class="q-mt-md t-15 w-600 ellipsis">
-            {{ player.current.title }}
-          </div>
-          <div class="dim t-13 clamp-2">
-            <ArtistsLine :artists="player.current.artists" :limit="2" />
-          </div>
-        </div>
-        <div v-else class="now-empty faint t-12">Очередь пуста</div>
-
-        <div class="side-head queue-head">
-          <span class="col">Очередь</span>
-          <span v-if="queueItems.length" class="faint t-11 queue-pos">
-            {{ player.index + 1 }} / {{ queueItems.length }}
-          </span>
-          <QueuePlaylistButton />
-          <button
-            v-if="queueItems.length"
-            type="button"
-            class="queue-locate"
-            :class="{ off: followCurrent }"
-            title="Пролистать к текущему треку"
-            @click="locateCurrent"
-          >
-            <Icon name="queue" :size="13" />
-          </button>
-        </div>
-
-        <q-scroll-area
-          ref="queueScroll"
-          class="col queue-scroll"
-          @scroll="onQueueScroll"
-        >
-          <div
-            v-for="item in queueItems"
-            :key="`${item.track.id}-${item.index}`"
-            class="side-item"
-            :class="{
-              'is-current': item.index === player.index,
-              'is-played': item.index < player.index,
-            }"
-            :data-queue-current="item.index === player.index ? '1' : null"
-            @click="jumpTo(item.index)"
-          >
-            <div
-              class="cover"
-              style="width: 30px; height: 30px; border-radius: 7px"
-            >
-              <img
-                loading="lazy"
-                decoding="async"
-                v-if="item.track.cover_url"
-                :src="item.track.cover_url"
-              />
-              <Icon v-else name="note" :size="14" class="faint" />
-            </div>
-            <div class="col" style="min-width: 0">
-              <div class="ellipsis t-13">{{ item.track.title }}</div>
-              <div class="faint t-11 ellipsis">
-                <ArtistsLine :artists="item.track.artists" :limit="2" />
-              </div>
-            </div>
-            <Icon
-              v-if="item.index === player.index"
-              :name="player.isPlaying ? 'pause' : 'play'"
-              :size="13"
-              class="queue-state"
-            />
-            <TrackMenu :context-menu="true" :track="item.track" />
-          </div>
-
-          <div v-if="!queueItems.length" class="faint t-12 q-px-md q-py-sm">
-            Очередь пуста
-          </div>
-        </q-scroll-area>
-      </div>
+      <SideQueue v-if="rightPanel" @close="rightPanel = false" />
     </q-drawer>
 
     <q-page-container
@@ -411,7 +334,7 @@
     >
       <router-view v-slot="{ Component, route: current }">
         <Transition :name="phoneLayout ? 'phone-page' : 'page'" mode="out-in">
-          <component :is="Component" :key="current.fullPath" />
+          <component :is="Component" :key="current.name === 'settings' ? current.path : current.fullPath" />
         </Transition>
       </router-view>
       <Transition name="lyrics-view" @before-leave="freezeLyricsBounds">
@@ -455,7 +378,7 @@
 
     <q-footer
       class="main-player-footer"
-      :class="{ 'is-player-covered': playerFooterBlocked }"
+      :class="{ 'is-player-covered': playerFooterBlocked, 'is-editing': ui.settings.playerEditMode && !playerFooterBlocked }"
       :inert="playerFooterBlocked"
       v-if="!phoneLayout && !panels.hidden && !panels.mini"
       style="background: var(--bg); border-top: 1px solid var(--line)"
@@ -519,14 +442,12 @@ const commandsOpen=toolModel('commands'),ocrOpen=toolModel('ocr'),localLibraryOp
 useScrobble();
 function commandKey(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.code==='KeyK'){if(document.querySelector('.q-dialog')&&tools.open!=='commands')return;event.preventDefault();event.stopImmediatePropagation();tools.open=tools.open==='commands'?'':'commands';}}
 import { useRoute, useRouter } from "vue-router";
-import ArtistsLine from "@/components/ArtistsLine.vue";
-import TrackMenu from "@/components/TrackMenu.vue";
+import SideQueue from "@/components/player/SideQueue.vue";
 import Icon from "@/components/Icon.vue";
 import FullscreenPlayer from "@/components/FullscreenPlayer.vue";
 import LyricsBackdrop from "@/components/lyrics/LyricsBackdrop.vue";
 import LyricsPanel from "@/components/LyricsPanel.vue";
 import MiniPlayer from "@/components/MiniPlayer.vue";
-import QueuePlaylistButton from "@/components/QueuePlaylistButton.vue";
 import PlayerBar from "@/components/PlayerBar.vue";
 import TogetherDock from "@/components/together/TogetherDock.vue";
 import TrackLyricsDialog from "@/components/TrackLyricsDialog.vue";
@@ -551,11 +472,14 @@ import { useHotkeysStore } from "@/stores/hotkeys";
 import { useBackgroundStore } from "@/stores/background";
 import { usePanelsStore } from "@/stores/panels";
 import { usePlayerStore } from "@/stores/player/index";
+import { useListeningTransition } from "@/composables/useListeningTransition";
 import { useLyricsFxStore } from "@/stores/lyricsFx";
 import { useUiStore } from "@/stores/ui/index";
 
 const route = useRoute();
 const router = useRouter();
+const canStepBack = computed(() => Boolean(route.fullPath && router.options.history.state.back));
+const canStepForward = computed(() => Boolean(route.fullPath && router.options.history.state.forward));
 const auth = useAuthStore();
 const player = usePlayerStore();
 useLyricsFxStore();
@@ -571,6 +495,7 @@ const hotkeys = useHotkeysStore();
 
 const railWidth = 56;
 const sidebarOpen = ref(false);
+const query = ref("");
 let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
 function enterSidebar(event: PointerEvent) {
@@ -595,7 +520,7 @@ function leaveSidebarFocus(event: FocusEvent) {
 
 function closeSidebar(restoreFocus = false) {
   clearTimeout(hoverTimer);
-  if (restoreFocus) (navElements.get(route.path) ?? navElements.get("/"))?.focus();
+  if (restoreFocus) (navElements.get(currentNav.value) ?? navElements.get("/"))?.focus();
   sidebarOpen.value = false;
 }
 
@@ -605,7 +530,10 @@ function handleSidebarTap(event: MouseEvent) {
   sidebarOpen.value = true;
 }
 
-watch(() => route.fullPath, () => closeSidebar());
+watch(() => route.fullPath, () => {
+  closeSidebar();
+  query.value = route.name === 'search' && typeof route.query.q === 'string' ? route.query.q : '';
+}, { immediate: true });
 watch(() => panels.hidden || panels.mini, hidden => { if (hidden) closeSidebar(); });
 onBeforeUnmount(() => clearTimeout(hoverTimer));
 
@@ -664,7 +592,6 @@ function phoneBack() {
 const showHidden = ref(false);
 const sidebarPlaylists = computed(() => library.visiblePlaylists.filter(p=>!playlistFolders.contains(p.kind)));
 
-const query = ref("");
 const rightPanel = computed({
   get: () => panels.queueOpen,
   set: (value: boolean) => {
@@ -679,6 +606,10 @@ function freezeLyricsBounds(element: Element) {
 }
 
 const lyricsVisible = computed(() => !phoneLayout && player.showLyrics && !!player.current);
+if (!phoneLayout) useListeningTransition(
+  () => player.fullscreen ? 'player' : lyricsVisible.value ? 'lyrics' : null,
+  () => ui.settings.animations && ui.settings.lyricsMotion,
+);
 const lyricsClipReady = ref(false);
 watch(() => [lyricsVisible.value, player.current?.id] as const, () => { lyricsClipReady.value = false; }, { flush: 'sync' });
 
@@ -725,6 +656,7 @@ const nav = [
   { to: "/stats", label: "Статистика", icon: "stats" },
 ];
 
+const currentNav = computed(() => route.path.startsWith("/playlists/") ? "/playlists" : route.path);
 const navGroup = ref<HTMLElement | null>(null);
 const navElements = new Map<string, HTMLElement>();
 const navIndicator = ref<{ top: number; height: number } | null>(null);
@@ -741,14 +673,12 @@ function setNavElement(path: string, element: unknown) {
 
 function updateNavIndicator() {
   const group = navGroup.value;
-  const active = navElements.get(route.path);
+  const active = navElements.get(currentNav.value);
   if (!group || !active?.isConnected) { navIndicator.value = null; return; }
   const groupBounds = group.getBoundingClientRect();
   const itemBounds = active.getBoundingClientRect();
   navIndicator.value = {
     top: itemBounds.top - groupBounds.top,
-
-
     height: itemBounds.height,
   };
 }
@@ -761,88 +691,6 @@ watch(navGroup, group => {
   if (group) navResizeObserver?.observe(group);
   void nextTick(updateNavIndicator);
 }, { flush: 'post' });
-
-type ScrollAreaRef = {
-  getScrollTarget: () => HTMLElement;
-  setScrollPosition: (
-    axis: "vertical" | "horizontal",
-    offset: number,
-    duration?: number,
-  ) => void;
-} | null;
-
-const queueScroll = ref<ScrollAreaRef>(null);
-const followCurrent = ref(true);
-let autoScrolling = false;
-
-const queueItems = computed(() =>
-  (player.queue ?? []).map((track, index) => ({ track, index })),
-);
-
-function currentEl(): { target: HTMLElement; el: HTMLElement } | null {
-  const area = queueScroll.value;
-  if (!area?.getScrollTarget) return null;
-  const target = area.getScrollTarget();
-  const el = target?.querySelector<HTMLElement>('[data-queue-current="1"]');
-  return target && el ? { target, el } : null;
-}
-
-async function scrollToCurrent(duration = 0) {
-  await nextTick();
-  const found = currentEl();
-  const area = queueScroll.value;
-  if (!found || !area) return;
-
-  const { target, el } = found;
-  const offset = el.offsetTop - target.clientHeight / 2 + el.clientHeight / 2;
-
-  autoScrolling = true;
-  area.setScrollPosition("vertical", Math.max(0, offset), duration);
-  window.setTimeout(() => {
-    autoScrolling = false;
-  }, duration + 60);
-}
-
-function isCurrentVisible(): boolean {
-  const found = currentEl();
-  if (!found) return false;
-  const { target, el } = found;
-  const top = el.offsetTop - target.scrollTop;
-  return top > -el.clientHeight && top < target.clientHeight;
-}
-
-function onQueueScroll() {
-  if (autoScrolling) return;
-  followCurrent.value = isCurrentVisible();
-}
-
-function locateCurrent() {
-  followCurrent.value = true;
-  void scrollToCurrent(220);
-}
-
-watch(
-  () => panels.queueOpen,
-  (open) => {
-    if (!open) return;
-    followCurrent.value = true;
-    void scrollToCurrent(0);
-  },
-);
-
-watch(
-  () => player.index,
-  () => {
-    if (!panels.queueOpen || !followCurrent.value) return;
-    void scrollToCurrent(260);
-  },
-);
-
-function jumpTo(index: number) {
-  player.index = index;
-  followCurrent.value = true;
-  void player.loadCurrent();
-}
 
 function submitSearch() {
   if (!query.value.trim()) return;
@@ -963,6 +811,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .main-player-footer.is-player-covered { pointer-events:none; }
+.main-player-footer.is-editing { z-index: 3001; }
 .command-shortcut{border:1px solid var(--line);border-radius:5px;white-space:nowrap;background:transparent;color:var(--fg-dim);font-size:10px;padding:3px 5px;cursor:pointer}
 .nav-group-motion {
   position: relative;
@@ -972,9 +821,8 @@ onBeforeUnmount(() => {
   inset-inline: 10px;
   position: absolute;
   z-index: 0;
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: var(--row-radius);
+  background: var(--accent-wash);
   pointer-events: none;
 }
 .nav.nav-motion-item {
@@ -990,10 +838,18 @@ onBeforeUnmount(() => {
 .nav.nav-motion-item:hover {
   background: var(--hover);
 }
-.nav.nav-motion-item.on {
+.nav.nav-motion-item.selected, .nav.nav-motion-item.on {
   background: transparent;
   box-shadow: none;
+  color: var(--accent-ink);
+  font-weight: 650;
 }
+.nav.nav-settings {
+  margin-top: auto;
+  margin-bottom: 8px;
+  flex: none;
+}
+.nav.nav-settings.selected { background: var(--accent-wash); }
 .nav.nav-motion-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -1001,39 +857,5 @@ onBeforeUnmount(() => {
 .liquid-shell .nav-active-pill {
   background: linear-gradient(130deg, rgba(186, 181, 202, .19), rgba(71, 69, 84, .2));
   box-shadow: inset 0 0 0 1px rgba(218, 208, 239, .25), inset 0 1px 0 rgba(255, 255, 255, .13);
-}
-.queue-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.queue-pos {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
-}
-.queue-locate {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--accent, #fa2d48);
-  cursor: pointer;
-  transition:
-    background 0.14s ease,
-    color 0.14s ease,
-    opacity 0.14s ease;
-}
-.queue-locate:hover {
-  background: var(--hover);
-}
-.queue-locate.off {
-  color: var(--fg-dim);
-  opacity: 0.5;
 }
 </style>

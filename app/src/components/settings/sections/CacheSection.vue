@@ -1,24 +1,19 @@
 <template>
-  <section id="settings-cache" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Кеш</h2>
-      <p>
-        Сохранённые данные ускоряют загрузку страниц. Обновления загружаются в фоне.
-      </p>
-    </div>
+  <section id="settings-cache" class="settings-group settings-subgroup">
+    <div class="settings-subgroup-head"><h3>Кеш</h3></div>
 
     <SettingToggle
       :model-value="ui.settings.cacheEnabled"
       label="Кешировать данные"
-      description="Плейлисты, треки, волна, тексты песен."
+      description="Сохранять плейлисты, треки и тексты песен для быстрой загрузки."
       @update:model-value="ui.set('cacheEnabled', $event)"
     />
 
     <div class="setting-row">
       <div class="setting-copy">
-        <b>Занято</b><span>{{ size }} КБ локального кеша.</span>
+        <b>Занято</b><span>{{ size.toLocaleString("ru-RU") }} КБ</span>
       </div>
-      <button class="settings-reset-button" @click="clear">Очистить кеш</button>
+      <button type="button" class="settings-reset-button" @click="clear">Очистить кеш</button>
     </div>
   </section>
 </template>

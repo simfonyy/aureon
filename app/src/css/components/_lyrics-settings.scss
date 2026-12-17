@@ -7,17 +7,46 @@
   z-index: 8;
   top: 58px;
   right: 16px;
-  width: min(322px, calc(100% - 32px));
-  max-height: min(74vh, calc(100% - 74px), 620px);
+  width: min(346px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  max-height: min(calc(100% - 82px), 650px);
+  overflow: hidden;
+  padding: 6px 6px 10px;
+  border: 1px solid #ffffff1c;
+  border-radius: 18px;
+  background: #131316;
+  box-shadow: 0 18px 54px #0006;
+  color: var(--clip-control-fg);
+}
+
+.lset-pages {
+  display: flex;
+  margin: 6px 12px 12px;
+  background: #ffffff0a;
+  padding: 3px;
+  border-radius: 11px;
+  button {
+    flex: 1;
+    border: 0;
+    padding: 7px 3px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    background: none;
+    color: #ffffffab;
+    border-radius: 8px;
+    cursor: pointer;
+    &:hover { color: white; }
+    &[aria-pressed=true] { color: #171719; background: white; }
+  }
+}
+.lset-body {
+  min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: 4px 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-  background: #0f0e12;
-  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.42);
-  color: var(--clip-control-fg);
+  scrollbar-color: #ffffff26 transparent;
 }
 
 .lset-head {
@@ -27,7 +56,7 @@
   gap: 8px;
   margin: 0 12px;
   padding: 10px 0 9px;
-  border-bottom: 1px solid var(--clip-control-line);
+
 }
 
 .lset-title {
@@ -38,8 +67,15 @@
   letter-spacing: -0.02em;
 }
 
-.lyrics-settings .clip-lyrics-options {
-  margin-inline: 12px;
+.lyrics-settings .lset-body .clip-lyrics-options {
+  margin: 16px 0 0;
+  padding: 12px 0 2px;
+  label { color: var(--clip-control-dim); }
+  input[type="range"] {
+    appearance: none; height: 3px; border-radius: 3px; background: #ffffff29;
+    &::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: white; }
+  }
+  output { color: white; }
 }
 
 .lset-reset {
@@ -69,7 +105,7 @@
 
 .lset-group-head {
   margin-bottom: 9px;
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--listen-tint);
   font-size: 10px;
   font-weight: 620;
   letter-spacing: 0.08em;

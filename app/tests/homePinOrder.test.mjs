@@ -192,3 +192,48 @@ test('ratings refresh preserves a newer vote and discards old account responses'
   assert.deepEqual(store.likedIds, ['90']);
   assert.equal(store.loading, false);
 });
+
+test('a concurrent library visit waits for the same playlist and rating requests', async t => {
+  const { store } = storedLibrary(t);
+  bridge.uid = 904;
+  let reply, count = 0, finished = false;
+  Object.assign(bridge.api, {
+    likedIds: async () => ['55'],
+    dislikedIds: async () => [],
+    playlists: () => new Promise(resolve => { count++; reply = resolve; }),
+  });
+  const first = store.init();
+  const pending = store.init().then(() => { finished = true; });
+  const direct = store.requestPlaylists();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(finished, false);
+  assert.equal(count, 1);
+  reply(playlists);
+  await Promise.all([first, pending]);
+  assert.deepEqual(await direct, playlists);
+  assert.deepEqual(store.playlists, playlists);
+  assert.equal(store.loading, false);
+});
+
+test('an offline playlist cache stays with the account that loaded it', async t => {
+  const { store } = storedLibrary(t);
+  bridge.uid = 905;
+  Object.assign(bridge.api, {
+    likedIds: async () => [],
+    dislikedIds: async () => [],
+    playlists: async () => playlists,
+  });
+  await store.init();
+  bridge.api.playlists = async () => { throw new Error('Offline'); };
+  bridge.uid = 906;
+  await store.init();
+  assert.deepEqual(store.playlists, []);
+  bridge.uid = 905;
+  await store.init();
+  assert.deepEqual(store.playlists, playlists);
+  const { libraryCacheKeys } = await import(cacheUrl);
+  const here = libraryCacheKeys(905), there = libraryCacheKeys(906);
+  assert.notEqual(here.wheel, there.wheel);
+  assert.notEqual(here.tracks(14), there.tracks(14));
+  assert.equal(here.tracks(14), here.tracks('14'));
+});

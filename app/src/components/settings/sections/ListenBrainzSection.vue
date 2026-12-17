@@ -1,3 +1,66 @@
-<template><section class="settings-group"><div class="settings-group-head"><h2>ListenBrainz</h2><p>История прослушиваний между компьютерами.</p></div><div class="lb-body"><template v-if="!lb.userName"><p>Токен можно взять в настройках своего аккаунта ListenBrainz.</p><button class="btn" @click="openSettings">Открыть ListenBrainz</button><label>Токен<input v-model="token" type="password" autocomplete="off" spellcheck="false" maxlength="128" /></label><button class="btn btn-solid" :disabled="lb.busy||!token.trim()" @click="connect">Подключить</button></template><template v-else><p>Аккаунт: <strong>{{lb.userName}}</strong></p><label class="lb-switch"><input type="checkbox" :checked="lb.enabled" :disabled="lb.busy" @change="lb.toggle(($event.target as HTMLInputElement).checked)"/>Отправлять новые прослушивания</label><p class="dim">Названия треков, исполнители и время прослушивания будут отправляться в ListenBrainz. Старая история Aureon не загружается.</p><div class="lb-actions"><button class="btn" :disabled="lb.busy" @click="lb.history">История из ListenBrainz</button><button class="btn" :disabled="lb.busy" @click="lb.disconnect">Отключить аккаунт</button></div><ol v-if="lb.recent.length" class="lb-list"><li v-for="(item,i) in lb.recent" :key="item.at+':'+i"><div><strong>{{item.title}}</strong><span>{{item.artist}}</span></div><time>{{new Date(item.at).toLocaleDateString()}}</time></li></ol></template><p v-if="lb.error" role="alert">{{lb.error}}</p></div></section></template>
-<script setup lang="ts">import {onMounted,ref} from 'vue';import {invoke} from '@tauri-apps/api/core';import {useListenBrainzStore} from '@/stores/listenbrainz';const lb=useListenBrainzStore(),token=ref('');onMounted(()=>void lb.init());async function connect(){if(await lb.connect(token.value.trim()))token.value='';}function openSettings(){void invoke('open_external',{url:'https://listenbrainz.org/settings/'});}</script>
-<style scoped>.lb-body{max-width:720px;display:grid;gap:16px;font-size:13px}.lb-body p{margin:0;line-height:1.6}.lb-body>label:not(.lb-switch){display:grid;gap:8px}.lb-body input[type=password]{padding:11px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:7px}.lb-body .btn{justify-self:start}.lb-switch{display:flex;gap:10px;align-items:center}.lb-switch input{accent-color:var(--accent)}.lb-actions{display:flex;gap:10px;flex-wrap:wrap}.lb-list{padding:0;list-style:none;margin:4px 0}.lb-list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.lb-list li>div{display:grid;gap:3px}.lb-list span,.lb-list time{font-size:12px;color:var(--fg-dim)}</style>
+<template>
+  <section id="settings-listenbrainz" class="settings-group">
+    <div class="settings-subgroup-head"><h3>История ListenBrainz</h3></div>
+    <template v-if="!lb.userName">
+      <form class="lb-connect" @submit.prevent="connect">
+        <label class="setting-row setting-field-row">
+          <span class="setting-copy">
+            <b>Токен</b>
+            <span>Скопируй токен из настроек своего аккаунта ListenBrainz.</span>
+          </span>
+          <input v-model="token" type="password" autocomplete="off" placeholder="Вставь токен" spellcheck="false" maxlength="128" />
+        </label>
+        <div class="lb-actions">
+          <button class="settings-reset-button" type="button" @click="openSettings">Открыть ListenBrainz</button>
+          <button class="btn-solid" type="submit" :disabled="lb.busy || !token.trim()">Подключить</button>
+        </div>
+      </form>
+    </template>
+    <template v-else>
+      <div class="setting-row">
+        <div class="setting-copy"><b>Аккаунт</b><span>{{ lb.userName }}</span></div>
+        <button class="settings-reset-button danger" type="button" :disabled="lb.busy" @click="lb.disconnect">Отключить аккаунт</button>
+      </div>
+      <SettingToggle :model-value="lb.enabled" :disabled="lb.busy" label="Отправлять прослушивания"
+        description="В ListenBrainz попадут названия треков, исполнители и время новых прослушиваний. Прежняя история останется в Aureon."
+        @update:model-value="lb.toggle($event)" />
+      <div class="lb-actions">
+        <button class="settings-reset-button" type="button" :disabled="lb.busy" @click="lb.history">История из ListenBrainz</button>
+      </div>
+      <ol v-if="lb.recent.length" class="lb-list">
+        <li v-for="(item, i) in lb.recent" :key="item.at + '-' + i">
+          <div class="setting-copy"><b>{{ item.title }}</b><span>{{ item.artist }}</span></div>
+          <time>{{ new Date(item.at).toLocaleDateString() }}</time>
+        </li>
+      </ol>
+    </template>
+    <p v-if="lb.error" role="alert">{{ lb.error }}</p>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import { useListenBrainzStore } from "@/stores/listenbrainz";
+import SettingToggle from "../SettingToggle.vue";
+
+const lb = useListenBrainzStore();
+const token = ref("");
+onMounted(() => void lb.init());
+
+async function connect() {
+  if (!lb.busy && token.value.trim() && await lb.connect(token.value.trim())) token.value = "";
+}
+
+function openSettings() {
+  void invoke("open_external", { url: "https://listenbrainz.org/settings/" });
+}
+</script>
+
+<style scoped>
+.lb-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.lb-list { padding: 0; list-style: none; margin: 16px 0; }
+.lb-list li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.lb-list time { font-size: 12px; color: var(--fg-dim); }
+[role="alert"] { color: var(--fg); margin-top: 20px; overflow-wrap: anywhere; }
+</style>

@@ -29,3 +29,12 @@ test('capture hotkeys leave native button activation alone but retain playback s
   assert.equal(plays,2);
   runtime.unbindLocalHotkeys();
 });
+
+test('arrow keys stay with the listening chart only when it has focus', () => {
+  const target = { closest: selector => selector === '[aria-keyshortcuts~="ArrowLeft"]' };
+  const left = { key: 'ArrowLeft', code: 'ArrowLeft', target };
+  assert.equal(keys.isControlActivation(left), true);
+  assert.equal(keys.isControlActivation({ ...left, target: null }), false);
+  assert.equal(keys.isControlActivation({ ...left, altKey: true }), false);
+  assert.equal(keys.isControlActivation({ ...left, key: 'ArrowUp', code: 'ArrowUp' }), false);
+});

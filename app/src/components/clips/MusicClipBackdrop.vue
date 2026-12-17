@@ -100,12 +100,13 @@ function sync(force = false) {
   const sourceReady = hasAudioPosition();
   const playing = sourceReady && props.playing && !audio.paused && !audio.seeking && !audioWaiting && audio.readyState >= 3;
   const rate = sourceReady && Number.isFinite(audio.playbackRate) && audio.playbackRate > 0 ? audio.playbackRate : props.playbackRate;
+  if (playing && value.clock === null) value.clock = setInterval(() => sync(), 100);
+  else if (!playing && value.clock !== null) stopClock(value);
   value.sync.sync(clipPosition(value, sourceReady), playing, rate, force);
 }
 function startClock(value: Session) {
   if (!visible || !current(value)) return;
   sync(true);
-  if (value.clock === null) value.clock = setInterval(() => sync(), 100);
 }
 function metadataLoaded(event: Event) {
   if (event.currentTarget === session?.media) sync(true);

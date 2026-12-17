@@ -4,194 +4,80 @@
   font-size: calc(11px * var(--text-scale, 1));
 }
 
-.album-page {
-  container-type: inline-size;
-  height: calc(100vh - 41px - var(--player-height, 78px));
+.catalog-page .catalog-record {
+  --art-size: clamp(174px, 23cqw, 280px);
+  padding-block: 4px;
+  margin-bottom: clamp(24px, 3cqw, 42px);
 
-  .q-scrollarea__content { width: 100%; max-width: 100%; }
-
-  .scroll-page-inner {
-    padding: clamp(20px, 3cqw, 42px) clamp(20px, 3.5cqw, 52px) 48px;
-  }
-
-  .album-hero {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    flex-direction: row;
-    align-items: center;
-    gap: clamp(22px, 3.5cqw, 44px);
-    padding: clamp(22px, 3cqw, 38px);
-    border: 0;
-    border-radius: 0;
-    background: linear-gradient(115deg, color-mix(in srgb, var(--cover-muted, var(--surface)) 18%, var(--surface)), transparent 85%);
-  }
-
-  .album-hero-tint {
+  &::before {
+    content: "";
     position: absolute;
     z-index: -1;
-    inset: 0;
-    overflow: hidden;
     pointer-events: none;
-    opacity: .2;
-    mask-image: linear-gradient(100deg, #000, rgba(0, 0, 0, .36) 62%, transparent);
-
-    img {
-      position: absolute;
-      inset: -90px;
-      width: calc(100% + 180px);
-      height: calc(100% + 180px);
-      object-fit: cover;
-      filter: blur(70px) saturate(.8);
-    }
+    inset: -42px calc(-1 * var(--edge)) -35px;
+    background: radial-gradient(
+      ellipse min(90%, 830px) 100% at calc(var(--edge) + var(--art-size) * .5) 0%,
+      color-mix(in srgb, var(--cover-accent, var(--surface-2)) 24%, transparent),
+      transparent
+    );
   }
 
-  .album-cover {
-    width: clamp(166px, 27cqw, 296px);
-    height: auto;
-    aspect-ratio: 1;
-    border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  .head-cover {
+    width: var(--art-size);
+    height: var(--art-size);
     border-radius: var(--radius);
+    color: var(--fg-dim);
     background: var(--surface-2);
-    box-shadow: 0 12px 28px -14px var(--shadow-soft);
-    color: var(--fg-dim);
-  }
-
-  .head-info {
-    position: relative;
-    width: auto;
-    padding: 4px 0;
-  }
-
-  .head-kind {
-    color: var(--fg-dim);
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 500;
   }
 
   .head-title {
-    margin: 9px 0 14px;
-    color: var(--fg);
-    font-size: calc(clamp(28px, 4.2cqw, 60px) * var(--text-scale, 1));
-    font-weight: 740;
-    line-height: 1.08;
-    letter-spacing: -.035em;
-    overflow-wrap: anywhere;
+    font-size: calc(clamp(22px, min(4.3cqw, 185cqw / var(--title-units, 1)), 62px) * var(--text-scale, 1));
+    margin-block: 8px 12px;
   }
+
+  .head-kind { gap: 7px; }
+  .head-kind > span { font-variant-numeric: tabular-nums; }
+  .head-kind > span::before { content: "·"; margin-right: 7px; }
 
   .album-artists {
-    min-width: 0;
-    color: var(--accent);
-    font-size: calc(18px * var(--text-scale, 1));
-    font-weight: 550;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
+    font-size: calc(clamp(16px, 1.7cqw, 22px) * var(--text-scale, 1));
+    font-family: var(--font-creative);
+    letter-spacing: -.018em;
+    font-weight: 580;
+    color: var(--fg);
+    line-height: 1.3;
+    margin-bottom: 5px;
   }
 
-  .album-details {
-    gap: 5px 0;
-    margin-top: 7px;
-    color: var(--fg-dim);
-    font-size: calc(12px * var(--text-scale, 1));
-    line-height: 1.5;
-
-    > span {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-
-    > span + span::before {
-      content: "";
-      display: inline-block;
-      width: 1px;
-      height: .8em;
-      margin: 0 10px;
-      vertical-align: -.03em;
-      background: var(--line);
-    }
+  .head-actions .btn-solid {
+    background: color-mix(in srgb, var(--cover-accent, var(--fg)) 17%, var(--fg));
+    color: var(--bg);
+    font-weight: 650;
   }
+}
 
-  .head-actions {
-    gap: 8px;
-    margin-top: 25px;
+.album-page .catalog-scroll .row-track.on {
+  background: color-mix(in srgb, var(--cover-accent, var(--accent)) 10%, var(--surface));
+  .row-track-title > span:first-child { color: color-mix(in srgb, var(--cover-accent, var(--accent)) 55%, var(--fg)); }
+}
 
-    .btn,
-    .btn-solid {
-      min-height: 36px;
-      padding: 0 15px;
-      font-size: 12px;
-    }
-
-    .icon-btn {
-      width: 36px;
-      height: 36px;
-      flex: 0 0 auto;
-    }
-
-    .btn-solid {
-      background: var(--cover-accent, var(--accent)) !important;
-      color: var(--cover-on-accent, #fff) !important;
-    }
+@container catalog (max-width: 640px) {
+  .catalog-page .catalog-record {
+    --art-size: clamp(124px, 26cqw, 168px);
+    gap: 18px;
   }
+}
 
-  .album-tracklist {
-    min-width: 0;
-    margin-top: 28px;
-  }
-
-  .album-track-head {
-    height: 38px;
-    gap: 14px;
-    margin-bottom: 6px;
-    font-size: 10px;
-    letter-spacing: .04em;
-    color: var(--fg-dim);
-  }
-
-  .album-select-space {
-    width: 16px;
-    flex: 0 0 auto;
-  }
-
-  .album-track-number {
-    width: 20px;
-    flex: 0 0 auto;
+@container catalog (max-width: 470px) {
+  .catalog-page .catalog-record {
+    --art-size: min(52cqw, 208px);
+    flex-direction: column;
     text-align: center;
-  }
-
-  .album-tracklist .row-track {
-    height: var(--track-height, 52px);
-    gap: 14px;
-    border-radius: var(--radius);
-
-    &.on {
-      background: color-mix(in srgb, var(--cover-accent, var(--accent)) 7%, var(--surface));
-      box-shadow: inset 2px 0 var(--cover-accent, var(--accent));
-    }
-
-    &:focus-within {
-      background: var(--surface-2);
+    gap: 20px;
+    .head-info { max-width: 100%; }
+    .head-kind, .head-meta, .head-actions { justify-content: center; }
+    &::before {
+      background: radial-gradient(ellipse 96% 88% at 50% 0%, color-mix(in srgb, var(--cover-accent, var(--surface-2)) 27%, transparent), transparent);
     }
   }
-}
-
-@container (max-width: 740px) {
-  .album-page .album-hero {
-    gap: 22px;
-    align-items: flex-start;
-  }
-
-  .album-page .album-cover { width: 164px; }
-  .album-page .head-title { font-size: calc(clamp(27px, 5.6cqw, 38px) * var(--text-scale, 1)); }
-  .album-page .head-actions { margin-top: 18px; }
-  .album-page .head-actions .btn,
-  .album-page .head-actions .btn-solid { padding: 0 11px; }
-}
-
-@container (max-width: 510px) {
-  .album-page .album-hero { flex-direction: column; gap: 20px; padding: 22px; }
-  .album-page .album-cover { width: min(190px, 60cqw); }
-  .album-page .head-title { font-size: calc(29px * var(--text-scale, 1)); }
-  .album-page .head-info { width: 100%; }
-  .album-page .head-actions { margin-top: 18px; }
 }

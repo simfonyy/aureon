@@ -1,4 +1,6 @@
 .player-bar {
+  --time-column: max(36px, calc(34px * var(--text-scale, 1)));
+  --rating-offset: calc(var(--time-column) + 8px);
   --player-control-size: clamp(28px, calc(var(--player-height, 78px) - 36px), 38px);
   --player-play-surface: color-mix(in srgb, var(--player-art-accent, var(--accent)) 18%, var(--fg));
   --player-spectrum-ink: color-mix(in srgb, var(--player-art-accent, var(--accent)) 55%, var(--fg));
@@ -21,16 +23,29 @@
   .icon-btn.on:hover { color: var(--accent); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   button:disabled { opacity: .3; cursor: default; }
-  .player-time { color: var(--fg-dim); font-size: 10px; letter-spacing: .01em; }
+  .player-time { color: var(--fg-dim); width: var(--time-column); font-size: 10px; letter-spacing: .01em; }
+  .player-timeline .q-slider__selection {
+    color: var(--player-spectrum-ink) !important;
+    background: currentColor !important;
+  }
+  .player-timeline {
+    .q-slider__track { opacity: .72; }
+    .q-slider__thumb { color: var(--player-play-surface); }
+    .q-slider__thumb-shape { transform-origin: center; transform: scale(.72); transition: transform 140ms ease-out; }
+    &:is(:hover,:focus-within) .q-slider__thumb-shape { transform: scale(1); }
+  }
+  .player-right > .pe-item:first-of-type:not(:only-of-type) { margin-inline-end: 2px; }
   .player-progress { --q-primary: var(--player-spectrum-ink); gap: 8px; min-width: min(100%, 150px); }
   .pb-dots { margin-left: 0; border-radius: 5px; }
   .pb-dots:hover { background: var(--hover); }
 }
 
 html[data-appearance] .player-bar {
-  background: var(--surface);
-  box-shadow: 0 -1px 0 var(--line);
-  .player-cover { box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-soft) 35%, transparent); }
+  background: linear-gradient(100deg, color-mix(in srgb, var(--player-art-accent, transparent) 13%, transparent), transparent 34%), var(--surface);
+  box-shadow: none;
+  .player-cover { border-radius: calc(var(--radius, 12px) * .8) !important; box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-soft) 35%, transparent); }
+  .player-meta > .dim { color: var(--fg-dim); }
+  .player-title-text { font-size: calc(14px * var(--text-scale, 1)); letter-spacing: -.022em; }
 }
 
 html .q-menu.player-volume-menu {
@@ -47,9 +62,13 @@ html .q-menu.player-volume-menu {
 .player-volume-menu.q-transition--player-volume-enter-active,
 .player-volume-menu.q-transition--player-volume-leave-active { transition: opacity 180ms ease, transform 180ms cubic-bezier(.2,.8,.2,1); }
 .player-volume-menu.q-transition--player-volume-enter-from,
-.player-volume-menu.q-transition--player-volume-leave-to { opacity: 0; transform: translateY(12px); }
+.player-volume-menu.q-transition--player-volume-leave-to { opacity: 0; transform: translateY(8px) scaleY(.82); }
 .player-volume-panel { display: flex; align-items: center; justify-content: center; width: 32px; padding: 8px 4px; }
-.player-volume-panel .player-volume-slider { flex: 0 0 auto; justify-content: center; width: 24px; height: 76px; min-height: 0; }
+.player-volume-panel .player-volume-slider { flex: 0 0 auto; justify-content: center; width: 24px; height: 80px; min-height: 0; }
+.player-volume-panel .player-volume-slider {
+  --q-primary: var(--fg);
+  filter: drop-shadow(0 1px 3px #0007);
+}
 .player-volume-slider .q-slider__thumb { color: var(--fg) !important; }
 .player-volume-panel .player-volume-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
 
@@ -61,4 +80,30 @@ html .q-menu.player-volume-menu {
 @media (prefers-reduced-motion: reduce) {
   .player-bar .play { transition: none; }
   .player-bar .play:hover, .player-bar .play:active { transform: none; }
+}
+
+.player-bar .player-controls.with-ratings {
+  position: relative;
+  justify-content: center;
+  width: 100%;
+  max-width: var(--player-progress-max, 540px);
+  .rating-start, .rating-end {
+    display: flex;
+    position: absolute;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  .rating-start { left: var(--rating-offset); transform: translateX(-50%); }
+  .rating-end { right: var(--rating-offset); transform: translateX(50%); }
+}
+.hide-player-times .player-bar .with-ratings {
+  .rating-start { left: 0; }
+  .rating-end { right: 0; }
+}
+.player-bar:is(:hover, :has(:focus-visible)) .with-ratings :is(.rating-start, .rating-end) {
+  opacity: 1;
+  transition-duration: 100ms;
+}
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .player-bar .with-ratings :is(.rating-start, .rating-end) { opacity: 1; transition: none; }
 }

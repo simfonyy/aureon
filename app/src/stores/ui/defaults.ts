@@ -25,7 +25,7 @@ export type LyricsHighlight = "white" | "accent" | "karaoke";
 export type LyricsAnnotationMark = "off" | "underline" | "dot" | "tint";
 export const lyricsToolLabels = {
   clip: "Клип на фоне", refresh: "Обновить текст", menu: "Меню трека",
-  settings: "Вид текста", fullscreen: "Полный экран", artwork: "Большая обложка", close: "Закрыть текст",
+  settings: "Вид текста", fullscreen: "Полный экран", artwork: "Обложка в тексте", close: "Закрыть текст",
 };
 export type LyricsToolId = keyof typeof lyricsToolLabels;
 export const lyricsToolOrder = Object.keys(lyricsToolLabels) as LyricsToolId[];
@@ -60,6 +60,7 @@ export interface InterfaceSettings {
   radius: number;
   density: Density;
   homeWavePinned: boolean;
+  waveCoverColors: boolean;
   waveEdgeColor: string;
   waveFoldColor: string;
   waveCoreColor: string;
@@ -186,6 +187,7 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   radius: 12,
   density: "comfortable",
   homeWavePinned: true,
+  waveCoverColors: true,
   waveEdgeColor: '#884cde',
   waveFoldColor: '#e34491',
   waveCoreColor: '#ffc674',

@@ -1,9 +1,10 @@
 <template>
   <div class="creative-feedback" aria-live="polite" aria-atomic="true">
-    <AnimatePresence><motion.div v-if="message" :key="serial" class="creative-feedback-note" :initial="creative.motionAllowed ? { opacity: 0, y: 8, scale: .96 } : false" :animate="{ opacity: 1, y: 0, scale: 1 }" :exit="{ opacity: 0 }" :transition="{ duration: creative.motionAllowed ? .18 : 0 }"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg><span>{{ message }}</span></motion.div></AnimatePresence>
+    <AnimatePresence><motion.div v-if="message" :key="serial" class="creative-feedback-note" :initial="creative.motionAllowed ? { opacity: 0, y: 8, scale: .96 } : false" :animate="{ opacity: 1, y: 0, scale: 1 }" :exit="{ opacity: 0 }" :transition="{ duration: creative.motionAllowed ? .18 : 0 }"><Icon name="check" :size="17" /><span>{{ message }}</span></motion.div></AnimatePresence>
   </div>
 </template>
 <script setup lang="ts">
+import Icon from '@/components/Icon.vue';
 import { onScopeDispose, ref } from 'vue';
 import { AnimatePresence, motion } from 'motion-v';
 import { useLibraryStore } from '@/stores/library';

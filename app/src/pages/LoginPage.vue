@@ -2,8 +2,7 @@
   <q-layout view="lHh Lpr lFf" class="app-shell" :class="{ 'phone-login': phoneLayout }">
     <div
       v-if="!phoneLayout"
-      class="titlebar"
-      style="justify-content: flex-end"
+      class="titlebar login-bar"
       @mousedown="startWindowDrag"
       @dblclick="toggleWindowMaximize"
     >
@@ -17,7 +16,7 @@
             <h1 id="login-heading">{{ waiting ? 'Подтверди вход' : 'Вход в Aureon' }}</h1>
           <template v-if="!waiting">
             <p class="dim t-13 login-lead">
-              {{ phoneLayout ? 'Получи код, открой Яндекс и подтверди вход.' : 'Подключи свой аккаунт Яндекс Музыки, чтобы открыть коллекцию и Мою волну.' }}
+              {{ phoneLayout ? 'Получи код, открой Яндекс и подтверди вход.' : 'Войди с Яндекс ID, чтобы слушать Мою волну и треки из своей коллекции.' }}
             </p>
 
             <button
@@ -109,8 +108,7 @@
           <div class="sep login-sep" />
 
           <div class="faint t-11">
-            Токен хранится на твоём устройстве и используется лишь для
-            API Яндекс Музыки.
+            Токен остаётся на этом устройстве и нужен только для запросов к Яндекс Музыке.
           </div>
           </section>
         </main>
@@ -240,10 +238,20 @@ onBeforeUnmount(() => {
 
 <style scoped>
 
+.login-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  justify-content: flex-end;
+  --fg: #fff;
+  --fg-dim: #f5eff8;
+  --hover: #ffffff1c;
+  background: linear-gradient(#100b2375, transparent);
+}
 .login-page {
   display: grid;
   align-items: center;
-  padding: clamp(24px, 6vw, 94px);
+  padding: clamp(52px, 7vh, 84px) clamp(24px, 6vw, 94px) clamp(20px, 5vh, 64px);
   background: #251c30 url('/login-mountain.png') center / cover no-repeat;
 }
 .login-layout { display: flex; justify-content: flex-end; width: 100%; }
@@ -252,9 +260,11 @@ onBeforeUnmount(() => {
   --fg-dim: #f2eaf1;
   --fg-faint: #d7ced9;
   --bg: #211c26;
+  --surface: #201a29;
+  --line: #ffffff25;
   --surface-2: #322b38;
   width: min(100%, 388px);
-  padding: clamp(24px, 3vw, 38px);
+  padding: clamp(24px, 2.7vw, 36px);
   color: var(--fg);
   background: #28212d;
   border: 1px solid #ffffff45;
@@ -263,11 +273,11 @@ onBeforeUnmount(() => {
 }
 @supports (backdrop-filter: blur(1px)) {
   .login-panel {
-    backdrop-filter: blur(18px) saturate(140%);
-    background: linear-gradient(145deg, #4030449e, #191521b8);
+    backdrop-filter: blur(24px) saturate(135%);
+    background: linear-gradient(140deg, #49334ca8, #100f1bc4 75%);
   }
 }
-.login-panel h1 { margin: 0; font-size: clamp(31px, 3.2vw, 43px); line-height: 1.08; letter-spacing: -.05em; }
+.login-panel h1 { margin: 0; font: 710 clamp(28px, 3vw, 38px)/1.1 var(--font-creative); letter-spacing: -.048em; text-wrap: balance; }
 @media (max-width: 700px) {
   .login-page { align-items: end; padding: 24px 16px; background-position: 38% center; }
   .login-layout { justify-content: center; }
@@ -276,7 +286,8 @@ onBeforeUnmount(() => {
   .login-panel { backdrop-filter: none; background: var(--bg); }
 }
 .login-lead {
-  margin: 18px 0 20px;
+  margin: 14px 0 24px;
+  text-wrap: pretty;
   line-height: 1.5;
 }
 
@@ -288,7 +299,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 8px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--fg);
   color: var(--bg);
   font-size: 14px;
@@ -300,9 +311,18 @@ onBeforeUnmount(() => {
 }
 
 .login-primary:hover {
-  filter: brightness(1.07);
+  filter: brightness(.93);
 }
 
+.login-primary:active { opacity: .8; }
+@media (prefers-reduced-motion: no-preference) {
+  .login-panel { animation: login-rise .38s var(--ui-ease) both; }
+  @keyframes login-rise { from { opacity: 0; transform: translateY(12px); } }
+}
+@media (max-height: 560px) {
+  .login-panel { padding: 22px; }
+  .login-page { padding-block: 46px 16px; }
+}
 .login-primary:disabled {
   cursor: default;
   opacity: 0.6;

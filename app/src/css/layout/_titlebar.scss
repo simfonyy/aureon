@@ -5,6 +5,85 @@
   margin-left: 4px;
 }
 
+.app-shell:not(.phone-shell) .titlebar {
+  padding-left: 0;
+  .titlebar-brand {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    flex: none;
+    gap: 5px;
+    height: 100%;
+    text-decoration: none;
+    color: var(--fg);
+    strong { font: 750 16px/1 var(--font-creative); letter-spacing: -.052em; }
+    @media (max-width: 950px) { strong { display: none; } }
+    img { display: block; object-fit: contain; }
+  }
+  .page-history {
+    display: flex;
+    gap: 2px;
+    button {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--fg-dim);
+      cursor: pointer;
+      transition: background 150ms, color 150ms;
+      &:hover:not(:disabled) { color: var(--fg); background: var(--hover); }
+      &:disabled { cursor: default; opacity: .36; }
+    }
+  }
+  .topbar-search-wrap { margin-left: 10px; }
+  .search-commands {
+    display: flex;
+    align-items: center;
+    margin-inline: auto;
+    border: 0;
+    padding: 4px 8px;
+    border-radius: 20px;
+    gap: 10px;
+    background: transparent;
+    color: var(--fg-dim);
+    font-size: 12px;
+    cursor: pointer;
+    &:hover { color: var(--fg); background: var(--quiet); }
+    kbd { font-family: inherit; }
+  }
+  .searchbar { background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid transparent; }
+  .searchbar:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .account-avatar { color: var(--accent-ink); border-radius: 50%; background: var(--accent-wash); width: 24px; height: 24px; }
+  .account { padding: 3px 9px 3px 4px; border-radius: 20px; background: transparent; }
+  .account:hover { background: var(--quiet); border-color: transparent; }
+  .searchbar { padding: 0 9px 0 13px; border-radius: 18px; height: 31px; }
+  .searchbar input::placeholder { color: var(--fg-dim); }
+  .command-shortcut { font-size: 10.5px; border: 0; background: var(--quiet); }
+  @media (min-width: 980px) {
+    .topbar-search-wrap {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(var(--search-width, 360px), calc(100% - 710px));
+      margin-left: 0;
+    }
+    .searchbar { max-width: none; }
+  }
+  @media (max-width: 810px) {
+    .account-name, .account-chevron { display: none; }
+    .account { padding: 2px; }
+    .topbar-search-wrap { max-width: calc(100% - 365px); min-width: 135px; }
+  }
+  @media (max-width: 620px) {
+    .page-history, .command-shortcut { display: none; }
+    .topbar-search-wrap { max-width: calc(100% - 300px); margin-left: 0; }
+  }
+}
+
 .win-btn {
   width: 44px;
   display: flex;
@@ -38,9 +117,9 @@
 .titlebar {
   display: flex;
   align-items: center;
-  height: 46px;
-  padding: 0 0 0 12px;
-  gap: 8px;
+  height: 40px;
+  padding: 0 0 0 8px;
+  gap: 4px;
   user-select: none;
 }
 
@@ -51,11 +130,6 @@
   backdrop-filter: none;
 }
 
-.titlebar {
-  height: 40px;
-  padding-left: 8px;
-  gap: 4px;
-}
 
 .topbar-drag-space {
   align-self: stretch;

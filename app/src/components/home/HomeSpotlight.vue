@@ -1,46 +1,58 @@
 <template>
-  <section v-if="release || recent.items.length" class="home-spotlight">
-    <section v-if="recent.items.length" class="spot-recent">
-      <h2>{{ recent.items.some(row => row.session) ? 'Продолжить слушать' : 'Недавно слушали' }}</h2>
-      <div class="recent-grid">
-        <button v-for="row in recent.items" :key="row.kind + row.id" type="button"
-          :disabled="together.isGuest || opening === row" @click="resume(row)">
-          <img v-if="row.cover" :src="row.cover" alt="" />
-          <Icon v-else :name="row.kind === 'album' ? 'album' : 'queue'" :size="26" />
-          <span><strong>{{ row.title }}</strong><small>{{ bookmarkLabel(row) }}</small></span>
-          <q-spinner v-if="opening === row" size="15px" /><Icon v-else name="play" :size="15" />
-        </button>
+  <section v-if="release || bookmarks.length || resumeTrack" class="home-spotlight">
+    <section v-if="bookmarks.length || resumeTrack" class="spot-recent">
+      <h2>{{ resumeTrack || bookmarks.some(row => row.session) ? 'Продолжить слушать' : 'Недавно слушали' }}</h2>
+      <div class="recent-grid" :class="{ 'recent-four': resumeTrack && bookmarks.length === 3 }">
+        <RecentPlayButton v-if="resumeTrack" :title="resumeTrack.title" :cover="resumeTrack.cover_url"
+          :subtitle="[artistNames(resumeTrack.artists), player.progress > 0 ? formatDuration(player.progress * 1000) : ''].filter(Boolean).join(' · ')"
+          fallback="album" :progress="player.duration ? player.progress / player.duration : 0"
+          :loading="player.loading" :disabled="together.isGuest" @click="player.setPlaying(true)" />
+        <RecentPlayButton v-for="row in bookmarks" :key="row.kind + row.id"
+          :title="bookmarkTitle(row)" :cover="row.cover" :subtitle="bookmarkLabel(row)" :progress="progress(row)"
+          :fallback="row.kind === 'wave' ? 'wave' : row.kind === 'playlist' ? 'queue' : 'album'"
+          :disabled="together.isGuest" :loading="opening === row" @click="resume(row)" />
       </div>
     </section>
-    <section v-if="release" class="spot-release" @mouseenter="hovered = true" @mouseleave="hovered = false"
+    <section v-if="release" class="spot-release" :class="{ single: releases.length === 1 }" @mouseenter="hovered = true" @mouseleave="hovered = false"
       @focusin="focused = true" @focusout="onFocusOut">
       <header><h2>Вышло у твоих артистов</h2>
-        <div v-if="releases.length > 1" class="spot-nav">
+        <div v-if="releases.length > rack.length" class="spot-nav">
+          <span class="spot-index" aria-hidden="true">{{ index + 1 }} / {{ releases.length }}</span>
           <button type="button" aria-label="Предыдущий релиз" @click="advance(-1)"><Icon name="chevronLeft" :size="16" /></button>
           <button type="button" aria-label="Следующий релиз" @click="advance(1)"><Icon name="chevronRight" :size="16" /></button>
         </div>
       </header>
-      <div class="release-rack">
+      <TransitionGroup tag="div" name="rack" class="release-rack">
         <article v-for="album in rack" :key="album.id">
-          <div class="sleeve">
+          <div class="sleeve" :data-home-album-cover="album.id">
             <router-link class="spot-art" :to="'/album/' + album.id" :aria-label="'Открыть альбом ' + album.title">
               <img v-if="album.cover_url" :src="album.cover_url" alt="" /><Icon v-else name="album" :size="36" />
             </router-link>
+            <AlbumPeek :album="album" @preview="previewing = $event" />
             <button class="spot-play" type="button" :disabled="loadingAlbum === album.id" :aria-label="'Слушать ' + album.title" @click="emit('play', album)">
               <q-spinner v-if="loadingAlbum === album.id" size="16px" /><Icon v-else name="play" :size="16" />
             </button>
           </div>
           <router-link class="release-name" :to="'/album/' + album.id">{{ album.title }}</router-link>
-          <small>{{ artistNames(album.artists) }}</small>
+          <small :title="artistNames(album.artists)">
+            <template v-for="(artist, position) in album.artists" :key="artist.id || position">
+              <span v-if="position">, </span>
+              <router-link v-if="artist.id" :to="'/artist/' + artist.id">{{ artist.name }}</router-link>
+              <span v-else>{{ artist.name }}</span>
+            </template>
+          </small>
           <time v-if="album.release_date" :datetime="album.release_date">{{ releaseDateLabel(album.release_date) }}</time>
         </article>
-      </div>
+      </TransitionGroup>
     </section>
 
   </section>
+  <slot v-else />
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
+import AlbumPeek from './AlbumPeek.vue';
+import RecentPlayButton from './RecentPlayButton.vue';
 import { releaseDateLabel } from '@/lib/homeDiscovery';
 import Icon from '@/components/Icon.vue';
 import type { DiscoveryAlbum } from '@/api/types';
@@ -50,11 +62,13 @@ import { api } from '@/api/client';
 import { usePlayerStore } from '@/stores/player/index';
 import { useTogetherStore } from '@/stores/together/index';
 import { useRecentMusicStore, type RecentMusic } from '@/stores/recentMusic';
+import { useUiStore } from '@/stores/ui';
 
 const props = defineProps<{ releases: DiscoveryAlbum[]; loadingAlbum: string }>();
 const selectedId = ref('');
 const hovered = ref(false);
 const focused = ref(false);
+const previewing = ref(false);
 const visible = ref(false);
 const index = computed(() => Math.max(0, props.releases.findIndex(album => album.id === selectedId.value)));
 const release = computed(() => props.releases[index.value]);
@@ -83,21 +97,50 @@ onMounted(() => {
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility));
 
 watchEffect(onCleanup => {
-  if (props.releases.length < 2 || !release.value || !visible.value || hovered.value || focused.value || props.loadingAlbum) return;
+  if (props.releases.length <= rack.value.length || !release.value || !visible.value || hovered.value || focused.value || previewing.value || props.loadingAlbum) return;
   const timer = window.setTimeout(() => advance(1), 60_000);
   onCleanup(() => clearTimeout(timer));
 });
 const emit = defineEmits<{ play: [album: DiscoveryAlbum] }>();
 
 const recent = useRecentMusicStore();
+const ui = useUiStore();
 const player = usePlayerStore();
 const together = useTogetherStore();
 
+const bookmarks = computed(() => recent.items.filter(row => {
+  if (!ui.settings.homeWavePinned || !player.isWave || player.pendingResume || row.kind !== 'wave') return true;
+  return row.id !== 'user:onyourwave' || row.session?.queue[row.session.index]?.id !== player.current?.id;
+}));
+
+const resumeTrack = computed(() => {
+  const track = player.current;
+  if (!track || !player.pendingResume || recent.items.some(row =>
+    row.session?.queue[row.session.index]?.id === track.id || (row.kind === 'track' && row.id === track.id))) return null;
+  return track;
+});
+
+function progress(row: RecentMusic) {
+  const session = row.session;
+  if (!session?.progress) return 0;
+  const duration = session.queue[session.index]?.duration_ms;
+  return duration ? Math.min(1, session.progress * 1000 / duration) : 0;
+}
+
+function bookmarkTitle(row: RecentMusic) {
+  const session = row.session;
+  if (ui.settings.homeWavePinned && row.kind === 'wave' && row.id === 'user:onyourwave' &&
+      session && !session.stationSeeds?.some(seed => seed !== row.id)) {
+    return session.queue[session.index]?.title || row.title;
+  }
+  return row.title;
+}
+
 function bookmarkLabel(row: RecentMusic) {
   const session = row.session;
-  if (!session) return (row.kind === 'album' ? 'Альбом' : 'Плейлист') + ' · С начала';
+  if (!session) return { album: 'Альбом', playlist: 'Плейлист', wave: 'Станция', track: 'Трек' }[row.kind];
   const track = session.queue[session.index];
-  return [track?.title === row.title ? artistNames(track.artists) : track?.title, formatDuration(session.progress * 1000)].filter(Boolean).join(' · ');
+  return [track?.title === bookmarkTitle(row) ? artistNames(track.artists) : track?.title, formatDuration(session.progress * 1000)].filter(Boolean).join(' · ');
 }
 
 const opening = ref<RecentMusic | null>(null);
@@ -109,14 +152,15 @@ async function resume(row: RecentMusic) {
   }
   opening.value = row;
   const account = recent.accountKey;
+  const current = player.reservePlayback();
   try {
     const playlist = row.kind === 'playlist' ? { kind: Number(row.id), title: row.title, cover_url: row.cover } : undefined;
     const tracks = playlist ? await api.playlistTracks(playlist.kind) : (await api.album(row.id)).tracks;
-    if (opening.value !== row || account !== recent.accountKey || together.isGuest) return;
+    if (opening.value !== row || account !== recent.accountKey || together.isGuest || !current()) return;
     if (tracks.length) await player.playQueue(tracks, 0, { playlist });
     else Notify.create({ message: 'Здесь пока нет треков' });
   } catch {
-    if (opening.value === row) Notify.create({ message: 'Не удалось загрузить треки' });
+    if (opening.value === row && current() && account === recent.accountKey) Notify.create({ message: 'Не удалось загрузить треки' });
   } finally {
     if (opening.value === row) opening.value = null;
   }
@@ -124,30 +168,52 @@ async function resume(row: RecentMusic) {
 onBeforeUnmount(() => { opening.value = null; });
 </script>
 <style scoped>
-.home-spotlight { display:grid; gap:22px 32px; margin-bottom:22px; }
+.home-spotlight { display:grid; gap:var(--home-section-space); grid-template-columns:minmax(0,1fr); }
 
 .spot-release { min-width:0; }
-.spot-release header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
-.spot-release h2 { font-size:19px; line-height:1.3; margin:0; }
-.spot-nav { display:flex; }
+.spot-release header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; min-height:29px; }
+.spot-release h2 { font-weight:680; letter-spacing:-.03em; font-size:20px; line-height:1.3; margin:0; }
+.spot-nav { display:flex; align-items:center; flex: none; }
+.spot-index { color: var(--fg-dim); font-variant-numeric: tabular-nums; font-size: 11px; margin-right: 6px; }
+.release-rack small a { text-decoration: none; color: inherit; }
+.release-rack small a:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+@container home-content (max-width: 800px) { .spot-index { display: none; } }
 .spot-nav button,.spot-play { display:grid; place-items:center; border:0; cursor:pointer; }
 .spot-nav button { background:transparent; color:var(--fg); width:28px; height:26px; }
 .release-rack { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:clamp(8px,1.5cqw,20px); }
-.release-rack article { min-width:0; max-width:280px; }
-.sleeve { position:relative; }
-.spot-art { display:grid; place-items:center; aspect-ratio:1; background:var(--surface-2); color:var(--fg-dim); border-radius:6px; overflow:hidden; }
+.release-rack article { min-width:0; max-width:380px; }
+.sleeve { position:relative; border-radius:var(--radius,12px); }
+.spot-art { display:grid; place-items:center; aspect-ratio:1; background:var(--surface-2); color:var(--fg-dim); border-radius:var(--radius,12px); overflow:hidden; }
 .spot-art img { width:100%; height:100%; object-fit:cover; }
-.spot-play { position:absolute; right:8px; bottom:8px; width:30px; height:30px; border-radius:50%; background:#111e; color:white; }
+.spot-play { position:absolute; right:10px; bottom:10px; width:38px; height:38px; border-radius:50%; background:#fffe; color:#131316; }
 .release-name,.release-rack small,.release-rack time { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .release-name { margin-top:9px; font-weight:650; text-decoration:none; color:var(--fg); }
 .release-rack small,.release-rack time { color:var(--fg-dim); }
 .release-rack time { margin-top:4px; font-size:10px; }
-.spot-recent h2 { margin: 0 0 10px; font-size: 19px; line-height: 1.3; font-weight: 650; }
-.recent-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
-.recent-grid button { display: grid; grid-template-columns: 44px minmax(0, 1fr) 22px; text-align: left; font: inherit; border: 0; cursor: pointer; align-items: center; gap: 12px; min-width: 0; padding: 6px; background: var(--surface); border-radius: 8px; color: var(--fg); text-decoration: none; }
-.recent-grid button:hover { background: var(--hover); }
-.recent-grid img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
-.recent-grid strong, .recent-grid small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.recent-grid small { color: var(--fg-dim); }
-@container home-content (min-width: 700px) { .recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.spot-recent { min-width: 0; }
+.spot-recent h2 { margin: 0 0 14px; font-size: 20px; letter-spacing: -.03em; line-height: 1.3; font-weight: 680; }
+.recent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,200px), 1fr)); gap: 12px; }
+.spot-nav button { border-radius: 50%; }
+.spot-nav button:hover { background: var(--hover); }
+@media (hover:hover) {
+  .spot-play { opacity: 0; }
+  .sleeve:is(:hover,:focus-within) .spot-play { opacity: 1; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .spot-play { transition: opacity 160ms; }
+  .spot-art img { transition: transform 330ms var(--ui-ease); }
+  .spot-art:is(:hover,:focus-visible) img { transform: scale(1.035); }
+  .rack-move, .rack-enter-active { transition: transform 340ms cubic-bezier(.2,.72,.22,1), opacity 250ms; }
+  .rack-enter-from { transform: translateY(6px); opacity: 0; }
+}
+@container home-content (max-width: 860px) {
+  .recent-grid { gap: 8px; }
+  .recent-grid.recent-four { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@container home-content (max-width: 720px) { .recent-grid.recent-four { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@container home-content (max-width: 480px) { .recent-grid, .recent-grid.recent-four { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: no-preference) {
+  .spot-art img { transition: transform 320ms cubic-bezier(.2,.7,.2,1); }
+  .sleeve:hover img { transform: scale(1.045); }
+}
 </style>

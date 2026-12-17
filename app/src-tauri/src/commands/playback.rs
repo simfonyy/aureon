@@ -58,16 +58,26 @@ fn resolve_dir(app: &AppHandle, dir: Option<String>) -> Result<std::path::PathBu
         .or_else(|_| app.path().download_dir())
         .map_err(|e| e.to_string())?;
     let legacy = base.join("Mashiro");
-    Ok(if legacy.is_dir() { legacy } else { base.join("Aureon") })
+    Ok(if legacy.is_dir() {
+        legacy
+    } else {
+        base.join("Aureon")
+    })
 }
 
 #[tauri::command]
-pub fn find_local_track(
+pub async fn find_local_track(
     app: AppHandle,
     id: String,
     dir: Option<String>,
 ) -> Result<Option<String>, String> {
-    let root = resolve_dir(&app, dir)?;
+    tauri::async_runtime::spawn_blocking(move || locate_track(&app, &id, dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn locate_track(app: &AppHandle, id: &str, dir: Option<String>) -> Result<Option<String>, String> {
+    let root = resolve_dir(app, dir)?;
     if !root.exists() {
         return Ok(None);
     }
@@ -75,14 +85,10 @@ pub fn find_local_track(
     let entries = std::fs::read_dir(&root).map_err(|e| e.to_string())?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() {
+        let Some(stem) = path.file_stem() else {
             continue;
-        }
-        let stem = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default();
-        if stem.ends_with(&marker) {
+        };
+        if stem.to_string_lossy().ends_with(&marker) && path.is_file() {
             return Ok(Some(path.to_string_lossy().to_string()));
         }
     }
@@ -154,14 +160,17 @@ pub async fn download_image(app: AppHandle, url: String, name: String) -> Result
 }
 
 #[tauri::command]
-pub fn remove_local_track(
+pub async fn remove_local_track(
     app: AppHandle,
     id: String,
     dir: Option<String>,
 ) -> Result<bool, String> {
-    match find_local_track(app, id, dir)? {
+    match find_local_track(app, id, dir).await? {
         Some(path) => {
-            std::fs::remove_file(path).map_err(|e| e.to_string())?;
+            tauri::async_runtime::spawn_blocking(move || std::fs::remove_file(path))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
             Ok(true)
         }
         None => Ok(false),
@@ -169,14 +178,23 @@ pub fn remove_local_track(
 }
 
 #[tauri::command]
-pub fn downloads_info(app: AppHandle, dir: Option<String>) -> Result<(u32, u64), String> {
+pub async fn downloads_info(app: AppHandle, dir: Option<String>) -> Result<(u32, u64), String> {
+    tauri::async_runtime::spawn_blocking(move || count_downloads(app, dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn count_downloads(app: AppHandle, dir: Option<String>) -> Result<(u32, u64), String> {
     let root = resolve_dir(&app, dir)?;
     if !root.exists() {
         return Ok((0, 0));
     }
     let mut count = 0u32;
     let mut bytes = 0u64;
-    for entry in std::fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+    for entry in std::fs::read_dir(&root)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
         if let Ok(meta) = entry.metadata() {
             if meta.is_file() {
                 count += 1;

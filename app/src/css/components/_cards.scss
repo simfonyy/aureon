@@ -1,4 +1,4 @@
-.round {
+.cover.round, .round {
   border-radius: 999px;
 }
 
@@ -30,7 +30,7 @@
 
   &.on {
     background: var(--fg);
-    color: #0a0a0a;
+    color: var(--bg);
   }
 }
 
@@ -89,8 +89,9 @@
 }
 
 .card {
-  border-radius: 14px;
-  padding: 10px;
+  min-width: 0;
+  border-radius: var(--radius);
+  padding: 4px;
   cursor: pointer;
   transition: background 0.16s ease;
 
@@ -115,8 +116,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  background: #fafafa;
+  color: #121214;
   cursor: pointer;
   opacity: 0;
   transform: translateY(6px);
@@ -127,7 +128,7 @@
     background 0.15s ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--accent) 88%, white);
+    background: #fff;
   }
 
   &:active {
@@ -135,7 +136,7 @@
   }
 }
 
-.card:hover .card-play {
+.card:is(:hover, :focus-within) .card-play {
   opacity: 1;
   transform: translateY(0);
 }

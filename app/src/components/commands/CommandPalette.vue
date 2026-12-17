@@ -6,17 +6,25 @@
         <input ref="input" v-model="query" autofocus aria-label="Поиск музыки и команд"
           placeholder="Трек, артист, плейлист или команда" autocomplete="off" spellcheck="false"
           @keydown.enter.prevent="run(selected, $event)" />
-        <kbd>Esc</kbd>
+        <button type="button" aria-label="Закрыть" @click.prevent="emit('update:modelValue', false)"><kbd>Esc</kbd></button>
       </label>
       <div class="command-results" role="listbox" aria-label="Результаты поиска">
         <button v-for="(item, i) in results" :key="item.id" role="option" :aria-selected="i === selected"
-          :class="{ on: i === selected }" @mousemove="selected = i" @click="run(i, $event)">
-          <Icon :name="item.icon" :size="17" /><span>{{ item.label }}</span><small>{{ item.group }}</small>
+          :class="{ on: i === selected }" @pointermove="selected = i" @click="run(i, $event)">
+          <span class="command-icon" :class="{ round: item.icon === 'artist' }">
+            <img v-if="item.art" :src="item.art" loading="lazy" decoding="async" alt="" />
+            <Icon v-else :name="item.icon" :size="17" />
+          </span>
+          <span class="command-title ellipsis">{{ item.label }}</span>
+          <small class="ellipsis">{{ item.group }}</small>
+          <Icon v-if="item.musical" name="play" :size="13" class="command-play" />
         </button>
         <p v-if="!results.length">Ничего не найдено</p>
       </div>
-      <footer>↑ ↓ выбрать <span>Enter {{ results[selected]?.musical ? 'слушать' : 'открыть' }}</span>
-        <span v-if="results[selected]?.track">Shift + Enter следующим</span>
+      <footer>
+        <span><kbd>↑</kbd><kbd>↓</kbd> Выбрать</span>
+        <span><kbd>Enter</kbd> {{ results[selected]?.musical ? 'Слушать' : 'Открыть' }}</span>
+        <span v-if="results[selected]?.track"><kbd>Shift</kbd> + <kbd>Enter</kbd> Следующим</span>
       </footer>
     </div>
   </q-dialog>
@@ -29,7 +37,7 @@ import { Notify } from 'quasar';
 import type { Track, Artist, Playlist } from '@/api/types';
 import { api } from '@/api/client';
 import Icon from '@/components/Icon.vue';
-import { commandScore } from '@/lib/commandSearch';
+import { commandRanker, normalizeCommand } from '@/lib/commandSearch';
 import { artistNames } from '@/lib/format';
 import { useWorkspaceToolsStore, type WorkspaceTool } from '@/stores/workspaceTools';
 import { usePlayerStore } from '@/stores/player/index';
@@ -41,6 +49,7 @@ interface Command {
   label: string;
   group: string;
   icon: string;
+  art?: string | null;
   keywords?: string;
   musical?: boolean;
   track?: Track;
@@ -58,16 +67,16 @@ const tool = (name: WorkspaceTool) => () => { tools.open = name; };
 
 const commands = computed<Command[]>(() => [
  {id:'play',label:player.isPlaying?'Пауза':'Воспроизвести',group:'Плеер',icon:player.isPlaying?'pause':'play',keywords:'play pause стоп',action:()=>player.toggle()},
- {id:'lyrics',label:'Текст песни',group:'Плеер',icon:'lyrics',action:()=>{player.showLyrics=!player.showLyrics;}},
- {id:'audio',label:'Темп, тональность и микрофон',group:'Звук',icon:'sliders',keywords:'звук выход устройство запись',action:tool('audio')},
+ {id:'lyrics',label:'Текст песни',group:'Плеер',icon:'lyrics',action:()=>player.fullscreen ? player.openLyricsFullscreen() : player.toggleLyrics()},
+ {id:'audio',label:'Темп, тональность и микрофон',group:'Звук',icon:'tune',keywords:'звук выход устройство запись',action:tool('audio')},
  {id:'local',label:'Локальная библиотека',group:'Музыка',icon:'library',keywords:'дубли теги умные плейлисты bpm энергия файлы',action:tool('library')},
  {id:'ocr',label:'Поиск по скриншоту',group:'Поиск',icon:'search',keywords:'изображение текст распознать',action:tool('ocr')},
  {id:'home',label:'Главное',group:'Разделы',icon:'home',action:route('/')},
  {id:'liked',label:'Мне нравится',group:'Разделы',icon:'heart',action:route('/liked')},
  {id:'stats',label:'Статистика',group:'Разделы',icon:'stats',action:route('/stats')},
- {id:'sleep30',label:'Таймер сна на 30 минут',group:'Плеер',icon:'time',action:()=>sleep.start(30)},
- ...(sleep.active?[{id:'sleepCancel',label:'Выключить таймер сна',group:'Плеер',icon:'time',action:()=>sleep.cancel()}]:[]),
- {id:'eq',label:'Эквалайзер',group:'Настройки',icon:'sliders',action:route('/settings','equalizer')},
+ {id:'sleep30',label:'Таймер сна на 30 минут',group:'Плеер',icon:'clock',action:()=>sleep.start(30)},
+ ...(sleep.active?[{id:'sleepCancel',label:'Выключить таймер сна',group:'Плеер',icon:'clock',action:()=>sleep.cancel()}]:[]),
+ {id:'eq',label:'Эквалайзер',group:'Настройки',icon:'tune',action:route('/settings','equalizer')},
  {id:'background',label:'Фон и тема',group:'Настройки',icon:'display',action:route('/settings','backgrounds')},
  {id:'mini',label:'Вид мини-плеера',group:'Настройки',icon:'mini',keywords:'кассета скин',action:route('/settings','mini')},
  {id:'listenbrainz',label:'ListenBrainz',group:'Настройки',icon:'stats',keywords:'история синхронизация',action:route('/settings','listenbrainz')},
@@ -81,7 +90,7 @@ async function playList(load: Promise<Track[]>, playlist?: Playlist) {
 
 function trackResult(track: Track): Command {
   return {
-    id: 'track:' + track.id, label: track.title, group: artistNames(track.artists), icon: 'note', track, musical: true,
+    id: 'track:' + track.id, label: track.title, group: artistNames(track.artists), icon: 'note', art: track.cover_url, track, musical: true,
     action: () => {
       const index = player.queue.findIndex(row => row.id === track.id);
       if (index < 0) return player.playQueue([track], 0);
@@ -92,7 +101,7 @@ function trackResult(track: Track): Command {
 }
 
 function artistResult(artist: Artist): Command {
-  return { id: 'artist:' + artist.id, label: artist.name, group: 'Артист', icon: 'artist', musical: true,
+  return { id: 'artist:' + artist.id, label: artist.name, group: 'Артист', icon: 'artist', art: artist.cover_url, musical: true,
     action: () => playList(api.artistTracks(artist.id)) };
 }
 
@@ -113,26 +122,48 @@ watch([query, () => props.modelValue], ([text, open], _, onCleanup) => {
   onCleanup(() => { active = false; window.clearTimeout(timer); });
 });
 
+function indexCommand(item: Command) {
+  return { item, text: normalizeCommand([item.label, item.keywords, item.group].join(' ')) };
+}
+
+function playlistResult(p: Playlist): Command {
+  return { id: 'playlist:' + p.kind, label: p.title, group: 'Плейлист', art: p.cover_url,
+    icon: 'queue', musical: true, action: () => playList(api.playlistTracks(p.kind), p) };
+}
+
+const libraryIndex = computed(() => library.playlists.map(p => indexCommand(playlistResult(p))));
+const queueIndex = computed(() => player.queue.map(track => indexCommand(trackResult(track))));
 const results = computed(() => {
-  const local: Command[] = [
-    ...commands.value,
-    ...library.playlists.map(p => ({ id: 'playlist:' + p.kind, label: p.title, group: 'Плейлист',
-      icon: 'queue', musical: true, action: () => playList(api.playlistTracks(p.kind), p) })),
-    ...player.queue.map(trackResult),
-  ];
-  const matches = local.map(item => ({ item, score: commandScore([item.label, item.keywords, item.group].join(' '), query.value) }))
-    .filter(row => row.score > 0);
-  for (const item of catalog.value) {
-    matches.push({ item, score: commandScore(item.label + ' ' + item.group, query.value) || 1 });
-  }
-  matches.sort((a, b) => b.score - a.score);
+  const text = query.value.trim();
   const unique = new Map<string, Command>();
-  for (const { item } of matches) {
+  const take = (item: Command) => {
     if (!unique.has(item.id)) unique.set(item.id, item);
-    if (unique.size >= 35) break;
+    return unique.size === 35;
+  };
+  if (!text) {
+    commands.value.some(take);
+    if (unique.size < 35) library.playlists.some(p => take(playlistResult(p)));
+    if (unique.size < 35) player.queue.some(t => take(trackResult(t)));
+  } else {
+    const rank = commandRanker(text);
+    const groups = new Map<number, Map<string, Command>>();
+    const collect = (row: ReturnType<typeof indexCommand>, fallback = 0) => {
+      const score = rank(row.text) || fallback;
+      if (!score) return;
+      let bucket = groups.get(score);
+      if (!bucket) groups.set(score, bucket = new Map());
+      if (bucket.size < 35 && !bucket.has(row.item.id)) bucket.set(row.item.id, row.item);
+    };
+    for (const item of commands.value) collect(indexCommand(item));
+    for (const row of libraryIndex.value) collect(row);
+    for (const row of queueIndex.value) collect(row);
+    for (const item of catalog.value) collect(indexCommand(item), 1);
+    for (const score of [...groups.keys()].sort((a, b) => b - a)) {
+      for (const item of groups.get(score)!.values()) if (take(item)) break;
+      if (unique.size === 35) break;
+    }
   }
   const list = [...unique.values()];
-  const text = query.value.trim();
   if (text.length >= 2) list.push({ id: 'search', label: 'Искать музыку: ' + text, group: 'Поиск', icon: 'search',
     action: () => router.push({ path: '/search', query: { q: text } }) });
   return list;
@@ -163,4 +194,59 @@ watch(() => props.modelValue, async open => {
   if (open) { query.value = ''; selected.value = 0; await nextTick(); input.value?.focus(); }
 });
 </script>
-<style scoped>.command-palette{margin-top:min(14vh,100px);width:640px;max-width:calc(100vw - 32px);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:13px;box-shadow:0 20px 90px #0006}.command-search{display:flex;gap:14px;align-items:center;padding:18px;border-bottom:1px solid var(--line)}.command-search input{min-width:0;flex:1;background:none;border:0;color:var(--fg);outline:0;font:inherit}.command-search kbd{font-size:11px;color:var(--fg-dim)}.command-results{max-height:min(54vh,440px);overflow:auto;padding:7px}.command-results button{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:0;border-radius:7px;background:transparent;color:var(--fg);text-align:left;cursor:pointer;font:inherit;font-size:13px}.command-results button.on{background:var(--hover)}.command-results button>span{flex:1}.command-results small{color:var(--fg-dim);font-size:11px;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.command-results p{padding:18px;color:var(--fg-dim)}footer{display:flex;gap:18px;font-size:11px;color:var(--fg-dim);padding:11px 18px;border-top:1px solid var(--line)}</style>
+<style scoped lang="scss">
+.command-palette {
+  margin-top: min(11vh, 92px);
+  width: min(610px, calc(100vw - 32px));
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 5px);
+  box-shadow: 0 22px 80px -10px var(--shadow-strong);
+  overflow: hidden;
+}
+.command-search {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 17px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-dim);
+  input { flex: 1; min-width: 0; background: none; border: 0; color: var(--fg); outline: 0; font: 540 1.02rem/1.4 var(--font-creative); }
+  button { border: 0; background: transparent; padding: 0; cursor: pointer; }
+}
+.command-results {
+  max-height: min(57vh, 474px);
+  overflow-y: auto;
+  padding: 7px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  button {
+    display: flex; width: 100%; align-items: center; gap: 12px;
+    padding: 6px 11px 6px 7px;
+    border: 0; border-radius: var(--row-radius);
+    background: transparent; text-align: left; cursor: pointer;
+    color: var(--fg); font: 540 .865rem/1.35 var(--font-creative);
+    &.on { background: var(--accent-wash); .command-icon, .command-play { color: var(--accent-ink); } }
+  }
+  small { color: var(--fg-dim); font-size: .76rem; max-width: 36%; }
+  p { margin: 24px 12px; color: var(--fg-dim); }
+}
+.command-title { flex: 1; min-width: 0; }
+.command-icon {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: 7px; overflow: hidden; background: var(--quiet); color: var(--fg-dim);
+  &.round { border-radius: 50%; }
+  img { width: 100%; height: 100%; object-fit: cover; }
+}
+.command-play { color: var(--fg-faint); flex: none; }
+kbd { padding: 2px 5px; font: 520 .685rem/1.35 var(--font-creative); background: var(--quiet); border: 1px solid var(--line); border-radius: 5px; color: var(--fg-dim); }
+footer {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-size: .72rem;
+  color: var(--fg-dim); padding: 10px 16px; border-top: 1px solid var(--line);
+  span { display: inline-flex; align-items: center; gap: 4px; }
+}
+</style>

@@ -1,12 +1,5 @@
 <template>
   <section id="settings-genius" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Genius</h2>
-      <p>
-        Разборы строк и участники записи с Genius. Для этих данных нужен бесплатный токен. Источник самого текста выбирается в разделе «Текст песни».
-      </p>
-    </div>
-
     <SettingToggle
       :model-value="genius.enabled"
       label="Включить Genius"
@@ -17,27 +10,21 @@
     <label class="setting-row setting-field-row">
       <span class="setting-copy">
         <b>Client Access Token</b>
-        <span>
-          genius.com/api-clients → New API Client. App Name - любое, например
-          Aureon. App Website URL и Redirect URI обязательные, подойдёт
-          https://example.com - без них форма не сохраняется. После Save нажми
-          Generate Access Token и вставь строку сюда. Токен хранится только на
-          этом компьютере.
-        </span>
+        <span>Токен хранится на этом компьютере.</span>
       </span>
       <input
         :value="genius.token"
         type="password"
         spellcheck="false"
         autocomplete="off"
-        placeholder="вставь токен"
+        placeholder="Вставь токен"
         @change="setToken"
       />
     </label>
 
     <div class="setting-row setting-row-column">
       <div class="setting-copy">
-        <b>Проверка и ссылки</b>
+        <b>Проверка токена</b>
         <span>{{ genius.checkResult || "Токен не проверен." }}</span>
       </div>
       <div class="genius-actions">
@@ -69,6 +56,10 @@
       </div>
     </div>
 
+    <SettingsDetails label="Где взять токен">
+      <p>Открой Genius по кнопке «Получить токен» и выбери New API Client. Укажи имя приложения и заполни поля App Website URL и Redirect URI. Сохрани изменения, нажми Generate Access Token и скопируй токен в поле выше.</p>
+    </SettingsDetails>
+
     <SettingToggle
       :model-value="genius.showQuotes"
       label="Показывать цитаты и разборы"
@@ -79,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import SettingsDetails from "../SettingsDetails.vue";
 import { Notify } from "quasar";
 import { api } from "@/api/client";
 import SettingToggle from "@/components/settings/SettingToggle.vue";
@@ -104,6 +96,7 @@ async function clear() {
 </script>
 
 <style scoped>
+p { max-width: 68ch; color: var(--pref-muted); line-height: 1.55; }
 .genius-actions {
   display: flex;
   flex-wrap: wrap;

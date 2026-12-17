@@ -101,7 +101,10 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 
 export function isControlActivation(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.altKey || event.metaKey) return false;
-  if (event.code !== 'Space' && event.key !== 'Enter') return false;
   const target = event.target as Element | null;
+  if (!event.shiftKey && ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) {
+    return Boolean(target?.closest?.('[aria-keyshortcuts~="' + event.key + '"]'));
+  }
+  if (event.code !== 'Space' && event.key !== 'Enter') return false;
   return Boolean(target?.closest?.('button, a[href], [role="button"]'));
 }

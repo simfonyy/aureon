@@ -88,6 +88,9 @@ input,
 }
 
 select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   width: 100%;
   min-height: 28px;
   padding: 3px 24px 3px 8px;

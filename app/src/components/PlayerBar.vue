@@ -26,7 +26,7 @@
         :disabled="!player.current"
         aria-label="Открыть большой плеер"
         @click="player.openFullscreen()"
-        @contextmenu.prevent="openAlbum"
+        @contextmenu.stop.prevent="openAlbum"
       >
         <div class="player-cover-hover">
           <Icon name="expand" :size="16" />
@@ -78,21 +78,11 @@
             class="pb-dots"
             aria-label="Действия с треком"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <circle cx="5" cy="12" r="2" />
-              <circle cx="12" cy="12" r="2" />
-              <circle cx="19" cy="12" r="2" />
-            </svg>
+            <Icon name="moreH" :size="18" />
             <q-tooltip>Действия с треком</q-tooltip>
             <TrackMenu :track="player.current" />
           </button>
-          <ClipBackgroundControl v-if="player.current" :track="player.current" :active="!player.fullscreen && !player.showLyrics && !editMode" open-player />
+          <ClipBackgroundControl v-if="player.current" :track="player.current" :show-hint="player.isPlaying" :active="!player.fullscreen && !player.showLyrics && !editMode" open-player />
         </div>
         <div class="dim t-12 ellipsis">
           <Transition name="pb-swap" mode="out-in">
@@ -133,11 +123,13 @@
     <div class="player-center">
       <div
         class="player-controls"
+        :class="{ 'with-ratings': inlineRatings }"
         :data-zone-label="editMode ? 'Центр' : null"
         @dragover.prevent="onZoneOver('center', $event)"
         @dragleave="onZoneLeave($event)"
         @drop.prevent="onZoneDrop('center', $event)"
       >
+        <span v-if="inlineRatings" class="rating-start"><PlayerButton id="like" /></span>
         <template v-for="(id, index) in centerButtons" :key="id">
           <i v-if="caretAt('center', index)" class="pe-caret" />
           <span
@@ -150,34 +142,11 @@
             <PlayerButton :id="id" />
           </span>
         </template>
+        <span v-if="inlineRatings" class="rating-end"><PlayerButton id="dislike" /></span>
         <i v-if="caretAt('center', centerButtons.length)" class="pe-caret" />
       </div>
 
-      <div class="player-progress">
-        <div class="faint t-11 player-time">
-          {{ formatDuration(seekValue * 1000) }}
-        </div>
-        <div class="player-timeline">
-          <div v-if="showSpectrum" class="player-spectrum" aria-hidden="true">
-            <canvas ref="vizCanvas" class="player-visualizer" />
-          </div>
-          <q-slider
-            class="col"
-            aria-label="Позиция воспроизведения"
-            :model-value="seekValue"
-            :min="0"
-            :max="Math.max(player.duration, 1)"
-            :step="1"
-            dense
-            color="primary"
-            @update:model-value="onSeekInput"
-            @change="onSeekCommit"
-          />
-        </div>
-        <div class="faint t-11 player-time">
-          {{ formatDuration(player.duration * 1000) }}
-        </div>
-      </div>
+      <PlayerTimeline />
     </div>
 
     <div
@@ -223,9 +192,8 @@ import Icon from "@/components/Icon.vue";
 import PlayerButton from "@/components/player/PlayerButton.vue";
 import PlayerEditor from "@/components/player/PlayerEditor.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
-import { useVisualizer } from "@/composables/useVisualizer";
+import PlayerTimeline from "@/components/player/PlayerTimeline.vue";
 import { getCoverPalette } from "@/lib/coverPalette";
-import { formatDuration } from "@/lib/format";
 import { ensureAiArtists, isAiArtist } from "@/lib/aiTag";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
@@ -237,7 +205,6 @@ const player = usePlayerStore();
 const library = useLibraryStore();
 const ui = useUiStore();
 
-const vizCanvas = ref<HTMLCanvasElement | null>(null);
 const artAccent = ref('');
 
 watch(() => player.current?.cover_url, async (cover, _, onCleanup) => {
@@ -283,18 +250,6 @@ function openTrackSource() {
   if (trackTarget.value) void router.push(trackTarget.value);
 }
 
-const scrubbing = ref<number | null>(null);
-const seekValue = computed(() => scrubbing.value ?? player.progress);
-
-function onSeekInput(value: number | null) {
-  scrubbing.value = Number(value ?? 0);
-}
-
-function onSeekCommit(value: number | null) {
-  const target = Number(value ?? 0);
-  scrubbing.value = null;
-  player.seek(target);
-}
 
 const handledDislike = new Set<string>();
 
@@ -320,19 +275,20 @@ watch(
 
 const screen = useQuasar().screen;
 const compact = computed(() => screen.width <= 1080 && !ui.settings.playerEditMode);
-const leftButtons = computed(() => compact.value ? [] : ui.playerZoneButtons("left"));
+const inlineRatings = computed(() => !ui.settings.playerEditMode && screen.width >= 940
+  && ui.settings.playerProgressWidth === 100 && ui.settings.playerGap <= 10 && ui.settings.playerIconSize <= 20
+  && ui.playerZoneButtons("left").join() === "like,dislike"
+  && ui.playerZoneButtons("center").join() === "shuffle,prev,play,next,repeat");
+const metaButtons = computed(() => inlineRatings.value ? [] : ui.playerZoneButtons("left"));
+const leftButtons = computed(() => compact.value ? [] : metaButtons.value);
 const overflowButtons = computed(() => compact.value ? [
-  ...ui.playerZoneButtons("left"),
+  ...metaButtons.value,
   ...ui.playerZoneButtons("right").filter(id => id !== 'volume'),
 ] : []);
 const centerButtons = computed(() => ui.playerZoneButtons("center"));
 const rightButtons = computed(() => ui.playerZoneButtons("right").filter(id => !compact.value || id === 'volume'));
 
 const editMode = computed(() => ui.settings.playerEditMode);
-const showSpectrum = computed(() =>
-  Boolean(player.current && ui.settings.playerVisualizer && ui.settings.animations && !editMode.value),
-);
-useVisualizer(vizCanvas, () => showSpectrum.value, { bars: 52, mode: "trace" });
 const dragId = ref<PlayerButtonId | null>(null);
 const overZone = ref<PlayerZone | null>(null);
 const overIndex = ref(-1);

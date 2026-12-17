@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { audio, playbackEvents } from '@/lib/audio';
 import { lineWords } from '@/lib/karaoke';
 import { analyzeTrackMusic } from '@/lib/lyricsFx/music';
-import { fingerprint, planAccents, sourceFingerprint, type FxCandidate, type FxDocument } from '@/lib/lyricsFx/planner';
+import { fingerprint, makeFxDocument, planAccents, sourceFingerprint, type FxCandidate, type FxDocument } from '@/lib/lyricsFx/planner';
 import type { FxEvent } from '@/lib/lyricsFx/rendererTypes';
 import { usePlayerStore } from './player/index';
 import { useUiStore } from './ui/index';
@@ -27,11 +27,10 @@ export const useLyricsFxStore=defineStore('lyricsFx',()=>{
     if (!player.current || !player.lyrics?.synced || player.lyrics.track_id!==player.current.id) return {transcript:'',words:[],lines:[]};
     const lines=player.lyrics.lines;
     const rows=lines.map((line,i)=>lineWords(line,lines[i+1]?.time_ms ?? (player.duration>0?player.duration*1000:undefined)));
-    const words=rows.flatMap((row,i)=>row.flatMap((word,j)=>word.text.trim() && !/^\[.*\]$/.test(word.text.trim())?[{id:`l${i}-w${j}`,text:word.text,startMs:word.start,endMs:word.end,lineId:`l${i}`}]:[]));
-    return {transcript:lines.map(line=>line.text.replace(/<\d+:\d+(?:[.,]\d+)?>/g,'')).join('\n'),words,
-      lines:rows.map((_,i)=>({id:`l${i}`,wordIds:words.filter(word=>word.lineId===`l${i}`).map(word=>word.id)})).filter(line=>line.wordIds.length)};
+    const transcript = lines.map(line => line.text.replace(/<\d+:\d+(?:[.,]\d+)?>/g, '')).join('\n');
+    return makeFxDocument(transcript, rows);
   });
-  const documentKey=computed(()=>`${sourceKey.value}|${fingerprint(JSON.stringify(document.value))}`);
+  const documentKey=computed(()=>enabled.value ? `${sourceKey.value}|${fingerprint(JSON.stringify(document.value))}` : '');
   const cache=new Map<string,FxEvent[]>();
   let generation=0,timer:ReturnType<typeof setTimeout>|undefined,abort:AbortController|null=null,nativeBusy=false;
   let cancellation:Promise<unknown>=Promise.resolve();

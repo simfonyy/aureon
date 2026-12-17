@@ -13,4 +13,10 @@
   --radius: 12px;
   --track-height: 52px;
   --sidebar-width: 236px;
+  --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-ink: color-mix(in srgb, var(--accent) 72%, var(--fg));
+  --quiet: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --raised: color-mix(in srgb, var(--surface-2) 75%, var(--surface));
+  --ui-ease: cubic-bezier(.22,.74,.28,1);
+  --row-radius: clamp(4px, calc(var(--radius) * .75), 14px);
 }

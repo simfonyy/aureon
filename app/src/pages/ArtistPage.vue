@@ -1,147 +1,37 @@
 <template>
-  <q-page class="scroll-page artist-page">
-    <q-scroll-area class="scroll-page-area" @scroll="onScroll">
+  <q-page class="scroll-page catalog-page artist-page" :style="paletteStyle">
+    <q-scroll-area :key="id" class="scroll-page-area">
       <div class="scroll-page-inner">
         <div v-if="loading" class="flex flex-center" style="height: 300px">
           <q-spinner size="26px" color="primary" />
         </div>
 
         <template v-else-if="artist">
-          <div
-            class="page-head artist-head"
-            :class="{ collapsed: headerCollapsed }"
-          >
-            <div
-              class="cover head-cover round"
-              :class="{ clickable: coverImages.length }"
+          <header class="page-head artist-head" :class="{ 'has-portrait': portrait }">
+            <button
+              v-if="portrait"
+              class="catalog-portrait"
+              type="button"
+              :aria-label="'Открыть фото ' + artist.name"
               @click="openViewer"
             >
-              <img
-                v-if="artist.cover_url"
-                loading="lazy"
-                decoding="async"
-                :src="artist.cover_url"
-              />
-              <Icon v-else name="person" :size="56" class="faint" />
-              <div v-if="coverImages.length" class="cover-zoom">
-                <Icon name="maximize" :size="22" />
-              </div>
-              <div v-if="coverImages.length > 1" class="cover-badge">
-                {{ coverImages.length }} фото
-              </div>
-            </div>
-
+              <img decoding="async" :src="portrait" alt="" @error="portraitFailed = true" />
+              <span class="catalog-zoom">
+                <Icon name="maximize" :size="15" />
+                <span v-if="coverImages.length > 1">{{ coverImages.length }}</span>
+              </span>
+            </button>
             <div class="head-info">
-              <div class="head-kind">Артист</div>
-              <h1 class="head-title">
-                {{ artist.name }}<AiTag :show="isAiArtistPage" />
-              </h1>
-
-              <div class="head-meta">
-                <span v-if="artist.listeners">
-                  {{ formatCount(artist.listeners) }}
-                  {{
-                    pluralWord(
-                      artist.listeners,
-                      "слушатель",
-                      "слушателя",
-                      "слушателей",
-                    )
-                  }}
-                  в месяц
-                </span>
-                <span v-if="artist.likes" class="faint">
-                  · {{ formatCount(artist.likes) }}
-                  {{ pluralWord(artist.likes, "лайк", "лайка", "лайков") }}
-                </span>
-                <span v-if="artist.tracks_count" class="faint">
-                  · {{ plural(artist.tracks_count, "трек", "трека", "треков") }}
-                </span>
-                <span v-if="artist.albums_count" class="faint">
-                  ·
-                  {{
-                    plural(artist.albums_count, "альбом", "альбома", "альбомов")
-                  }}
-                </span>
-              </div>
-
-              <div class="head-actions">
-                <button
-                  class="btn-solid"
-                  type="button"
-                  :disabled="!popular.length"
-                  @click="playPopular(0)"
-                >
-                  <Icon name="play" :size="15" />
-                  <span>Слушать</span>
+              <div class="head-kind">
+                <button type="button" class="more-link" @click="infoOpen = true">
+                  Об артисте <Icon name="chevronRight" :size="13" />
                 </button>
-
-                <button
-                  class="btn"
-                  type="button"
-                  :disabled="!popular.length"
-                  @click="shufflePlay"
-                >
-                  <Icon name="shuffle" :size="15" />
-                  <span>Перемешать</span>
-                </button>
-
-                <button class="btn" type="button" @click="playArtistWave">
-                  <Icon name="wave" :size="15" />
-                  <span>Волна по артисту</span>
-                </button>
-
-                <button class="btn" type="button" :aria-pressed="pins.has(artist.id)" @click="pins.toggle(artist)">
-                  <Icon :name="pins.has(artist.id) ? 'pinOff' : 'pin'" :size="15" />
-                  {{ pins.has(artist.id) ? 'Открепить' : 'Закрепить' }}
-                </button>
-                <button class="icon-btn" type="button" title="Ещё">
-                  <Icon name="more" :size="18" />
-                  <q-menu class="menu" anchor="bottom left" self="top left">
-                    <div class="menu-body" style="min-width: 224px">
-                      <div
-                        class="menu-item"
-                        :class="{ disabled: !popular.length }"
-                        v-close-popup
-                        @click="enqueuePopular"
-                      >
-                        <Icon name="addQueue" :size="17" />
-                        <span>Популярное в очередь</span>
-                      </div>
-                      <div
-                        class="menu-item"
-                        v-close-popup
-                        @click="openAllTracks"
-                      >
-                        <Icon name="library" :size="17" />
-                        <span>Все треки артиста</span>
-                      </div>
-                      <div
-                        v-if="coverImages.length"
-                        class="menu-item"
-                        v-close-popup
-                        @click="openViewer"
-                      >
-                        <Icon name="maximize" :size="17" />
-                        <span>{{
-                          coverImages.length > 1
-                            ? "Все фото артиста"
-                            : "Открыть фото"
-                        }}</span>
-                      </div>
-                    </div>
-                  </q-menu>
-                </button>
-              </div>
-
-              <div class="head-chips head-chips-links">
                 <button
                   v-if="normalizedLinks.length"
-                  class="chip chip-menu"
+                  class="more-link"
                   type="button"
                 >
                   <span>Ссылки и соцсети</span>
-                  <span class="chip-count">{{ normalizedLinks.length }}</span>
                   <Icon name="chevronDown" :size="12" />
 
                   <q-menu class="menu" anchor="bottom left" self="top left">
@@ -179,33 +69,101 @@
                   </q-menu>
                 </button>
 
+              </div>
+              <h1 class="head-title" :style="{ '--title-units': artist.name?.length || 1 }" :title="artist.name">
+                {{ artist.name }}<AiTag :show="isAiArtistPage" />
+              </h1>
+
+              <div class="head-meta">
+                <span v-if="artist.listeners">
+                  {{ formatCount(artist.listeners) }}
+                  {{
+                    pluralWord(
+                      artist.listeners,
+                      "слушатель",
+                      "слушателя",
+                      "слушателей",
+                    )
+                  }}
+                  в месяц
+                </span>
+                <span v-if="artist.likes">
+                  {{ formatCount(artist.likes) }}
+                  {{ pluralWord(artist.likes, "лайк", "лайка", "лайков") }}
+                </span>
+                <span v-if="artist.tracks_count">
+                  {{ plural(artist.tracks_count, "трек", "трека", "треков") }}
+                </span>
+                <span v-if="artist.albums_count">
+                  {{
+                    plural(artist.albums_count, "альбом", "альбома", "альбомов")
+                  }}
+                </span>
+              </div>
+
+              <p v-if="artist.description" class="artist-about">{{ artist.description }}</p>
+              <div class="head-actions">
                 <button
-                  class="chip chip-menu"
+                  class="btn-solid"
                   type="button"
-                  @click="infoOpen = true"
+                  :disabled="!popular.length"
+                  @click="playPopular(0)"
                 >
-                  <span>Подробнее</span>
+                  <Icon name="play" :size="15" />
+                  <span>Слушать</span>
+                </button>
+
+                <button class="btn" type="button" title="Волна по артисту" @click="playArtistWave">
+                  <Icon name="wave" :size="16" />
+                  <span>Волна</span>
+                </button>
+                <button class="icon-btn" type="button" title="Перемешать" :disabled="!popular.length" @click="shufflePlay">
+                  <Icon name="shuffle" :size="18" />
+                </button>
+                <button class="icon-btn" type="button" :aria-pressed="pins.has(artist.id)" :title="pins.has(artist.id) ? 'Открепить' : 'Закрепить'" @click="pins.toggle(artist)">
+                  <Icon :name="pins.has(artist.id) ? 'pinOff' : 'pin'" :size="18" />
+                </button>
+                <button class="icon-btn" type="button" title="Ещё">
+                  <Icon name="moreH" :size="18" />
+                  <q-menu class="menu" anchor="bottom left" self="top left">
+                    <div class="menu-body" style="min-width: 224px">
+                      <div
+                        class="menu-item"
+                        :class="{ disabled: !popular.length }"
+                        v-close-popup
+                        @click="enqueuePopular"
+                      >
+                        <Icon name="addQueue" :size="17" />
+                        <span>Популярное в очередь</span>
+                      </div>
+                      <div
+                        class="menu-item"
+                        v-close-popup
+                        @click="openAllTracks"
+                      >
+                        <Icon name="library" :size="17" />
+                        <span>Все треки артиста</span>
+                      </div>
+                      <div
+                        v-if="coverImages.length"
+                        class="menu-item"
+                        v-close-popup
+                        @click="openViewer"
+                      >
+                        <Icon name="maximize" :size="17" />
+                        <span>{{
+                          coverImages.length > 1
+                            ? "Все фото артиста"
+                            : "Открыть фото"
+                        }}</span>
+                      </div>
+                    </div>
+                  </q-menu>
                 </button>
               </div>
-            </div>
-          </div>
 
-          <p v-if="artist.description" class="artist-about">
-            {{ artist.description }}
-          </p>
-
-          <section v-if="artist.clips?.length" class="artist-media">
-            <h2 class="h2">Клипы</h2>
-            <div class="artist-clips">
-              <button v-for="clip in artist.clips" :key="clip.id" type="button" @click="clips.openArtistClip(clip)">
-                <span class="artist-clip-frame">
-                  <img v-if="clip.thumbnail_url" :src="clip.thumbnail_url" alt="" loading="lazy" />
-                  <Icon name="play" :size="22" />
-                </span>
-                <strong>{{ clip.title || artist.name }}</strong>
-              </button>
             </div>
-          </section>
+          </header>
 
           <template v-if="popular.length">
             <div class="section-head">
@@ -216,19 +174,18 @@
               </button>
             </div>
 
-            <div class="head-row">
-              <div style="width: 20px; text-align: center">#</div>
-              <div style="width: 38px" />
-              <div class="col">Название</div>
-              <div style="width: 40px; text-align: right">Время</div>
-            </div>
-
-            <LazyTracks v-slot="{ item, index }" :items="popular">
-              <TrackRow
-                :track="item"
-                :index="index"
-                @play="playPopular(index)"
-              />
+            <TrackRow
+              v-for="(item, index) in popularPreview"
+              :key="item.id + '-' + index"
+              :track="item"
+              :index="index"
+              @play="playPopular(index)"
+            />
+            <button v-if="popular.length > 5 && !expanded" class="more-link catalog-expand" type="button" @click="expanded = true">
+              Ещё популярные <Icon name="chevronDown" :size="15" />
+            </button>
+            <LazyTracks v-if="expanded" v-slot="{ item, index }" :items="morePopular">
+              <TrackRow :track="item" :index="index + 5" @play="playPopular(index + 5)" />
             </LazyTracks>
           </template>
 
@@ -271,26 +228,27 @@
               </div>
             </div>
 
-            <div class="row q-col-gutter-md">
+            <div class="catalog-grid">
               <div
                 v-for="album in sortedAlbums"
                 :key="album.id"
-                class="col-auto"
+                class="catalog-tile"
               >
                 <div
-                  class="card home-card"
-                  style="width: 168px"
-                  @click="router.push(`/album/${album.id}`)"
+                  class="home-card"
                 >
                   <div class="cover home-card-art">
+                    <router-link :to="`/album/${album.id}`" class="catalog-open" :aria-label="album.title">
                     <img
                       v-if="album.cover_url"
                       loading="lazy"
                       decoding="async"
                       :src="album.cover_url"
+                      alt=""
                     />
                     <Icon v-else name="album" :size="26" class="faint" />
 
+                    </router-link>
                     <div v-if="album.id === latestAlbumId" class="album-latest">
                       Последний релиз
                     </div>
@@ -305,10 +263,10 @@
                     </button>
                   </div>
 
-                  <div class="t-13 w-500 ellipsis q-mt-sm">
+                  <router-link :to="`/album/${album.id}`" class="catalog-tile-title ellipsis" :title="album.title">
                     {{ album.title }}
-                  </div>
-                  <div class="faint t-11">{{ album.year || "" }}</div>
+                  </router-link>
+                  <div class="home-card-subtitle">{{ album.year || "" }}</div>
 
                   <q-menu context-menu touch-position class="menu">
                     <div class="menu-body" style="min-width: 200px">
@@ -334,6 +292,19 @@
               </div>
             </div>
           </template>
+
+          <section v-if="artist.clips?.length" class="artist-media">
+            <h2 class="h2">Клипы</h2>
+            <div class="artist-clips">
+              <button v-for="clip in artist.clips" :key="clip.id" type="button" @click="clips.openArtistClip(clip)">
+                <span class="artist-clip-frame">
+                  <img v-if="clip.thumbnail_url" :src="clip.thumbnail_url" alt="" loading="lazy" />
+                  <span class="catalog-play"><Icon name="play" :size="18" /></span>
+                </span>
+                <strong>{{ clip.title || artist.name }}</strong>
+              </button>
+            </div>
+          </section>
 
           <section v-if="artist.similar_artists?.length" class="artist-media">
             <h2 class="h2">Похожие артисты</h2>
@@ -384,6 +355,7 @@ import { recordArtistStats } from "@/lib/artistStats";
 import { ensureAiArtists, isAiArtist } from "@/lib/aiTag";
 import { usePlayerStore } from "@/stores/player/index";
 
+import { useCoverPalette } from "@/composables/useCoverPalette";
 import { useArtistPins } from "@/stores/artistPins";
 import { useMusicClipsStore } from "@/stores/musicClips";
 
@@ -397,7 +369,12 @@ const loading = ref(false);
 const popular = computed(() => artist.value?.tracks ?? []);
 const viewerOpen = ref(false);
 const infoOpen = ref(false);
-const headerCollapsed = ref(false);
+const portraitFailed = ref(false);
+const portrait = computed(() => portraitFailed.value ? "" : artist.value?.cover_url || artist.value?.covers?.[0] || "");
+const { style: paletteStyle } = useCoverPalette(portrait);
+const expanded = ref(false);
+const popularPreview = computed(() => popular.value.slice(0, 5));
+const morePopular = computed(() => popular.value.slice(5));
 
 type AlbumSort = "year" | "title";
 const albumSort = ref<AlbumSort>("year");
@@ -428,11 +405,6 @@ const latestAlbumId = computed(() => {
   return best.id;
 });
 
-function onScroll(info: { verticalPosition: number }) {
-  const y = info.verticalPosition;
-  if (!headerCollapsed.value && y > 220) headerCollapsed.value = true;
-  else if (headerCollapsed.value && y < 80) headerCollapsed.value = false;
-}
 const isAiArtistPage = computed(() => isAiArtist(artist.value?.id ?? null));
 watch(
   () => artist.value?.id,
@@ -559,8 +531,8 @@ const socialLinks = computed(() =>
 
 const coverImages = computed<string[]>(() => {
   const list = artist.value?.covers ?? [];
-  if (list.length) return list;
-  return artist.value?.cover_url ? [artist.value.cover_url] : [];
+  const image = artist.value?.cover_url;
+  return image ? [...new Set([image, ...list])] : list;
 });
 
 function openViewer() {
@@ -613,7 +585,10 @@ async function playAlbum(id: string) {
 async function load() {
   const id = props.id;
   const key = `artist.${id}`;
-  headerCollapsed.value = false;
+  expanded.value = false;
+  viewerOpen.value = false;
+  infoOpen.value = false;
+  portraitFailed.value = false;
   const cached = readCache<ArtistPage>(key);
   artist.value = cached ?? null;
   loading.value = !cached;
@@ -635,119 +610,3 @@ async function load() {
 watch(() => props.id, load);
 onMounted(load);
 </script>
-
-<style scoped>
-.artist-media { margin: 28px 0; }
-.artist-media h2 { margin: 0 0 12px; }
-.artist-clips, .artist-neighbors { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 6px; }
-.artist-clips button { flex: 0 0 clamp(170px, 25%, 290px); color: var(--fg); border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; }
-.artist-clip-frame { display: grid; position: relative; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 16/9; background: var(--surface-2); border-radius: 8px; }
-.artist-clip-frame img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
-.artist-clip-frame .ic { position: relative; filter: drop-shadow(0 1px 4px black); color: white; }
-.artist-clips strong { display: block; margin-top: 8px; }
-.artist-neighbors a { flex: 0 0 100px; display: flex; align-items: center; flex-direction: column; gap: 8px; text-align: center; color: var(--fg); text-decoration: none; }
-.artist-neighbors img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
-.chip.link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.chip.link.social {
-  text-transform: none;
-}
-.chip-social {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-  transition:
-    color 0.14s ease,
-    background 0.14s ease,
-    transform 0.14s ease;
-}
-
-.chip-social:hover {
-  background: var(--hover);
-  color: var(--accent);
-  transform: translateY(-1px);
-}
-
-.head-chips-links {
-  margin-top: 10px;
-}
-
-.chip-menu {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-  text-transform: none;
-  cursor: pointer;
-  transition:
-    background 0.14s ease,
-    border-color 0.14s ease;
-}
-.chip-menu:hover {
-  background: var(--hover);
-  border-color: var(--fg-dim);
-}
-.chip-count {
-  padding: 0 5px;
-  border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--fg-dim);
-  font-size: 10px;
-  font-weight: 600;
-}
-.links-menu {
-  min-width: 236px;
-  max-height: 340px;
-  overflow-y: auto;
-}
-.menu-label {
-  padding: 8px 12px 4px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--fg-dim);
-}
-.head-cover.clickable {
-  cursor: pointer;
-  position: relative;
-}
-.cover-zoom {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.32);
-  color: #fff;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-  border-radius: inherit;
-}
-.head-cover.clickable:hover .cover-zoom {
-  opacity: 1;
-}
-.cover-badge {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 500;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  pointer-events: none;
-}
-</style>

@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-use std::sync::Mutex;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::State;
 
 #[cfg(windows)]
-use std::fs::OpenOptions;
-#[cfg(windows)]
 use std::fs::File;
+#[cfg(windows)]
+use std::fs::OpenOptions;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 
@@ -130,10 +130,57 @@ struct Connection {
 }
 
 #[derive(Default)]
+struct DiscordSession {
+    connection: Option<Connection>,
+    last_attempt: Option<Instant>,
+    last_error: Option<String>,
+}
+
+type Job = Box<dyn FnOnce(&mut DiscordSession) + Send>;
+type Sender = std::sync::mpsc::SyncSender<Job>;
+
+#[derive(Default)]
 pub struct DiscordState {
-    inner: Mutex<Option<Connection>>,
-    last_attempt: Mutex<Option<Instant>>,
-    last_error: Mutex<Option<String>>,
+    worker: OnceLock<Result<Sender, String>>,
+}
+
+impl DiscordState {
+    fn start_worker() -> Result<Sender, String> {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Job>(8);
+        std::thread::Builder::new()
+            .name("aureon-discord".into())
+            .spawn(move || {
+                let mut session = DiscordSession::default();
+                for job in rx {
+                    job(&mut session);
+                }
+            })
+            .map_err(|error| error.to_string())?;
+        Ok(tx)
+    }
+
+    async fn run<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut DiscordSession) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let sender = self
+            .worker
+            .get_or_init(Self::start_worker)
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let (done, result) = tokio::sync::oneshot::channel();
+        sender
+            .try_send(Box::new(move |session| {
+                if !done.is_closed() {
+                    let _ = done.send(job(session));
+                }
+            }))
+            .map_err(|_| "Discord занят, попробуйте позже".to_string())?;
+        tokio::time::timeout(Duration::from_secs(6), result)
+            .await
+            .map_err(|_| "Discord не ответил вовремя".to_string())?
+            .map_err(|_| "Нет соединения с Discord".to_string())?
+    }
 }
 
 #[derive(Deserialize)]
@@ -180,7 +227,7 @@ fn nonce() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    format!("mashiro-{now}")
+    format!("aureon-{now}")
 }
 
 fn seconds(value: i64) -> i64 {
@@ -283,15 +330,22 @@ fn handshake(application_id: &str) -> Result<Connection, String> {
     }
 }
 
-const AUREON_LOGO: &str = "https://cdn.discordapp.com/app-assets/1575203322128891924/1575245830129188964.png";
+const AUREON_LOGO: &str =
+    "https://cdn.discordapp.com/app-assets/1575203322128891924/1575245830129188964.png";
 const AUREON_HOME: &str = "https://github.com/simfonyy/aureon";
 
 fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
     let mut map = serde_json::Map::new();
     if level <= 3 {
-        map.insert("type".to_string(), (if payload.idle { 0 } else { 2 }).into());
+        map.insert(
+            "type".to_string(),
+            (if payload.idle { 0 } else { 2 }).into(),
+        );
         if !payload.idle && matches!(payload.status_display_type, 1 | 2) {
-            map.insert("status_display_type".to_string(), payload.status_display_type.into());
+            map.insert(
+                "status_display_type".to_string(),
+                payload.status_display_type.into(),
+            );
         }
     }
     for (key, value) in [("details", &payload.details), ("state", &payload.state)] {
@@ -301,8 +355,14 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
     }
 
     if level == 0 && !payload.idle {
-        for (key, link) in [("details_url", &payload.details_url), ("state_url", &payload.state_url)] {
-            if let Some(url) = link.as_deref().filter(|u| u.starts_with("https://music.yandex.ru/")) {
+        for (key, link) in [
+            ("details_url", &payload.details_url),
+            ("state_url", &payload.state_url),
+        ] {
+            if let Some(url) = link
+                .as_deref()
+                .filter(|u| u.starts_with("https://music.yandex.ru/"))
+            {
                 map.insert(key.into(), url.into());
             }
         }
@@ -314,7 +374,10 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
         if let Some(end) = payload.ends_at {
             timestamps.insert("end".to_string(), seconds(end).into());
         }
-        map.insert("timestamps".to_string(), serde_json::Value::Object(timestamps));
+        map.insert(
+            "timestamps".to_string(),
+            serde_json::Value::Object(timestamps),
+        );
     }
 
     if level <= 1 {
@@ -326,9 +389,17 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
                 assets.insert("large_url".into(), AUREON_HOME.into());
             }
         } else if !payload.idle {
-            if let Some(cover) = payload.cover_url.as_deref().filter(|url| url.starts_with("https://")) {
+            if let Some(cover) = payload
+                .cover_url
+                .as_deref()
+                .filter(|url| url.starts_with("https://"))
+            {
                 assets.insert("large_image".into(), cover.into());
-                if level == 0 && payload.track_url.starts_with("https://music.yandex.ru/track/") {
+                if level == 0
+                    && payload
+                        .track_url
+                        .starts_with("https://music.yandex.ru/track/")
+                {
                     assets.insert("large_url".into(), payload.track_url.clone().into());
                 } else if !payload.album.trim().is_empty() {
                     assets.insert("large_text".into(), clamp(&payload.album).into());
@@ -351,7 +422,7 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
             let id = payload
                 .party_id
                 .clone()
-                .unwrap_or_else(|| "mashiro-together".to_string());
+                .unwrap_or_else(|| "aureon-together".to_string());
             map.insert(
                 "party".to_string(),
                 serde_json::json!({ "id": id, "size": [size, max] }),
@@ -373,7 +444,11 @@ fn activity_json(payload: &PresencePayload, level: u8) -> serde_json::Value {
             }));
         }
         if buttons.len() < 2 && !payload.idle {
-            if let Some(url) = payload.album_url.as_deref().filter(|u| u.starts_with("https://music.yandex.ru/album/")) {
+            if let Some(url) = payload
+                .album_url
+                .as_deref()
+                .filter(|u| u.starts_with("https://music.yandex.ru/album/"))
+            {
                 buttons.push(serde_json::json!({ "label": "Открыть альбом", "url": url }));
             }
         }
@@ -391,7 +466,9 @@ fn send_activity(
 ) -> Result<(), String> {
     let args = match activity {
         Some(value) => serde_json::json!({ "pid": std::process::id(), "activity": value }),
-        None => serde_json::json!({ "pid": std::process::id(), "activity": serde_json::Value::Null }),
+        None => {
+            serde_json::json!({ "pid": std::process::id(), "activity": serde_json::Value::Null })
+        }
     };
 
     let frame = serde_json::json!({
@@ -463,154 +540,111 @@ fn push(connection: &mut Connection, payload: &PresencePayload) -> Result<(), St
     Err(last)
 }
 
-fn remember_error(state: &State<'_, DiscordState>, message: Option<String>) {
-    if let Ok(mut slot) = state.last_error.lock() {
-        *slot = message;
+impl DiscordSession {
+    fn status(&self) -> PresenceStatus {
+        PresenceStatus {
+            connected: self.connection.is_some(),
+            application_id: self.connection.as_ref().map(|c| c.application_id.clone()),
+            user: self.connection.as_ref().and_then(|c| c.user.clone()),
+            last_error: self.last_error.clone(),
+        }
     }
-}
 
-fn status_of(slot: &Option<Connection>, last_error: Option<String>) -> PresenceStatus {
-    PresenceStatus {
-        connected: slot.is_some(),
-        application_id: slot.as_ref().map(|c| c.application_id.clone()),
-        user: slot.as_ref().and_then(|c| c.user.clone()),
-        last_error,
+    fn connect(&mut self, id: &str) -> Result<(), String> {
+        self.connection = None;
+        self.last_attempt = Some(Instant::now());
+        self.connection = Some(handshake(id)?);
+        Ok(())
+    }
+
+    fn update(&mut self, payload: &PresencePayload) -> Result<(), String> {
+        let id = payload.application_id.trim();
+        if !payload.enabled || id.is_empty() {
+            if let Some(mut connection) = self.connection.take() {
+                let _ = send_activity(&mut connection, None);
+            }
+            self.last_attempt = None;
+            return Ok(());
+        }
+
+        if self
+            .connection
+            .as_ref()
+            .is_some_and(|c| c.application_id != id)
+        {
+            self.last_attempt = None;
+            self.connection = None;
+        }
+        if self.connection.is_none() {
+            if self
+                .last_attempt
+                .is_some_and(|at| at.elapsed() < RETRY_COOLDOWN)
+            {
+                return self.last_error.clone().map_or(Ok(()), Err);
+            }
+            self.connect(id)?;
+        }
+        let mut connection = self.connection.take().ok_or("Нет соединения с Discord")?;
+        if let Err(_error) = push(&mut connection, payload) {
+            dev_log!("retrying with a fresh connection after: {_error}");
+            drop(connection);
+            connection = handshake(id)?;
+            push(&mut connection, payload)?;
+        }
+        self.connection = Some(connection);
+        Ok(())
     }
 }
 
 #[tauri::command]
-pub fn update_discord_presence(
+pub async fn update_discord_presence(
     payload: PresencePayload,
     state: State<'_, DiscordState>,
 ) -> Result<(), String> {
-    let mut slot = state.inner.lock().map_err(|e| e.to_string())?;
+    state
+        .run(move |session| {
+            let result = session.update(&payload);
+            session.last_error = result.as_ref().err().cloned();
+            result
+        })
+        .await
+}
 
-    if !payload.enabled || payload.application_id.trim().is_empty() {
-        if let Some(mut connection) = slot.take() {
-            let _ = send_activity(&mut connection, None);
-        }
-        drop(slot);
-        remember_error(&state, None);
-        return Ok(());
-    }
-
-    if slot
-        .as_ref()
-        .map(|c| c.application_id != payload.application_id)
-        .unwrap_or(false)
-    {
-        dev_log!("application id changed, dropping connection");
-        slot.take();
-    }
-
-    if slot.is_none() {
-        let mut last = state.last_attempt.lock().map_err(|e| e.to_string())?;
-        if let Some(at) = *last {
-            if at.elapsed() < RETRY_COOLDOWN {
-                return Ok(());
+#[tauri::command]
+pub async fn clear_discord_presence(state: State<'_, DiscordState>) -> Result<(), String> {
+    state
+        .run(|session| {
+            if let Some(connection) = session.connection.as_mut() {
+                let _ = send_activity(connection, None);
             }
-        }
-        *last = Some(Instant::now());
-        drop(last);
-
-        match handshake(payload.application_id.trim()) {
-            Ok(connection) => *slot = Some(connection),
-            Err(message) => {
-                drop(slot);
-                remember_error(&state, Some(message.clone()));
-                return Err(message);
-            }
-        }
-    }
-
-    let connection = slot
-        .as_mut()
-        .ok_or_else(|| "Нет соединения с Discord".to_string())?;
-
-    match push(connection, &payload) {
-        Ok(()) => {
-            drop(slot);
-            remember_error(&state, None);
             Ok(())
-        }
-        Err(first) => {
-            let _ = &first;
-            dev_log!("retrying with a fresh connection after: {first}");
-            slot.take();
-
-            let mut fresh = match handshake(payload.application_id.trim()) {
-                Ok(connection) => connection,
-                Err(message) => {
-                    drop(slot);
-                    remember_error(&state, Some(message.clone()));
-                    return Err(message);
-                }
-            };
-
-            match push(&mut fresh, &payload) {
-                Ok(()) => {
-                    *slot = Some(fresh);
-                    drop(slot);
-                    remember_error(&state, None);
-                    Ok(())
-                }
-                Err(message) => {
-                    drop(slot);
-                    remember_error(&state, Some(message.clone()));
-                    Err(message)
-                }
-            }
-        }
-    }
+        })
+        .await
 }
 
 #[tauri::command]
-pub fn clear_discord_presence(state: State<'_, DiscordState>) -> Result<(), String> {
-    let mut slot = state.inner.lock().map_err(|e| e.to_string())?;
-    if let Some(connection) = slot.as_mut() {
-        let _ = send_activity(connection, None);
-    }
-    Ok(())
+pub async fn discord_presence_status(
+    state: State<'_, DiscordState>,
+) -> Result<PresenceStatus, String> {
+    state.run(|session| Ok(session.status())).await
 }
 
 #[tauri::command]
-pub fn discord_presence_status(state: State<'_, DiscordState>) -> Result<PresenceStatus, String> {
-    let slot = state.inner.lock().map_err(|e| e.to_string())?;
-    let last_error = state.last_error.lock().ok().and_then(|e| e.clone());
-    Ok(status_of(&slot, last_error))
-}
-
-#[tauri::command]
-pub fn reconnect_discord_presence(
+pub async fn reconnect_discord_presence(
     application_id: String,
     state: State<'_, DiscordState>,
 ) -> Result<PresenceStatus, String> {
-    let id = application_id.trim().to_string();
-    if id.is_empty() {
+    let id = application_id.trim();
+    if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_digit()) {
         return Err("Не задан Application ID".to_string());
     }
-
-    let mut slot = state.inner.lock().map_err(|e| e.to_string())?;
-    slot.take();
-
-    if let Ok(mut last) = state.last_attempt.lock() {
-        *last = None;
-    }
-
-    match handshake(&id) {
-        Ok(connection) => {
-            *slot = Some(connection);
-            let status = status_of(&slot, None);
-            drop(slot);
-            remember_error(&state, None);
-            Ok(status)
-        }
-        Err(message) => {
-            drop(slot);
-            remember_error(&state, Some(message.clone()));
-            Err(message)
-        }
-    }
+    state
+        .run(move |session| {
+            let result = session.connect(application_id.trim());
+            session.last_error = result.as_ref().err().cloned();
+            result.map(|_| session.status())
+        })
+        .await
 }
 
 #[tauri::command]
@@ -654,6 +688,29 @@ pub async fn validate_discord_app(application_id: String) -> Result<String, Stri
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn ipc_runs_on_one_background_thread_in_command_order() {
+        let runtime = std::thread::current().id();
+        let state = DiscordState::default();
+        let worker = state
+            .run(|session| {
+                session.last_error = Some("checking".into());
+                Ok(std::thread::current().id())
+            })
+            .await
+            .unwrap();
+        assert_ne!(worker, runtime);
+        let status = state
+            .run(move |session| {
+                assert_eq!(std::thread::current().id(), worker);
+                Ok(session.status())
+            })
+            .await
+            .unwrap();
+        assert_eq!(status.last_error.as_deref(), Some("checking"));
+        assert!(!status.connected);
+    }
+
     #[test]
     fn track_cover_and_album_links_have_distinct_destinations() {
         let track = "https://music.yandex.ru/track/9001";
@@ -665,7 +722,8 @@ mod tests {
             "coverUrl": "https://covers.example/9001", "trackUrl": track,
             "detailsUrl": track, "stateUrl": artist, "albumUrl": album,
             "buttonLabel": "Открыть трек", "showDownloadButton": true
-        })).unwrap();
+        }))
+        .unwrap();
 
         let activity = activity_json(&payload, 0);
         assert_eq!(activity["details_url"], track);

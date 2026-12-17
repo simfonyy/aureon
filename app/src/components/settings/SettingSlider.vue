@@ -7,6 +7,8 @@
     <div class="setting-slider-control">
       <span class="setting-number">{{ displayValue }}</span>
       <q-slider
+        :aria-label="label"
+        :aria-valuetext="displayValue"
         :model-value="modelValue"
         :min="min"
         :max="max"

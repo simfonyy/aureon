@@ -8,8 +8,7 @@ import type { FxFrame } from '@/lib/lyricsFx/rendererTypes';
 import type { LyricsEffects } from '@/lib/lyricsFx/renderer';
 
 const props = defineProps<{
-  nowMs: number;
-  frames: FxFrame[];
+  timeline: { readonly nowMs: number; readonly frames: FxFrame[] };
   enabled: boolean;
   trackKey: string;
 }>();
@@ -29,7 +28,7 @@ function clear() {
 }
 
 function render() {
-  if (disposed || !props.enabled || document.hidden || !props.frames.length) {
+  if (disposed || !props.enabled || document.hidden || !props.timeline.frames.length) {
     clear();
     return;
   }
@@ -37,12 +36,12 @@ function render() {
     void initialize();
     return;
   }
-  renderer.render(props.nowMs, props.frames);
+  renderer.render(props.timeline.nowMs, props.timeline.frames);
   drawing = renderer.supported;
 }
 
 async function initialize() {
-  if (initialization || disposed || failed || !host.value || !props.enabled || !props.frames.length) return initialization;
+  if (initialization || disposed || failed || !host.value || !props.enabled || !props.timeline.frames.length) return initialization;
   const element = host.value;
   initialization = (async () => {
     let created: LyricsEffects | null = null;
@@ -76,7 +75,7 @@ async function initialize() {
   return initialization;
 }
 
-watch(() => [props.nowMs, props.frames, props.enabled] as const, render, { flush: 'post' });
+watch([() => props.timeline.frames, () => props.enabled], render, { flush: 'post' });
 watch(() => props.trackKey, () => {
   renderer?.reset();
   drawing = false;

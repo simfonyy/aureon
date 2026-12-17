@@ -47,7 +47,7 @@ async function fixture(t, resolveStream = async id => stream(id)) {
     defineStore, watch, audio, isLibraryTrack: () => false,
     primeAudio() {}, usePrimedAudio: () => false, useRecentMusicStore: () => ({ accountKey: "" }),
     bindMediaSession: noop, Notify: { create: value => notifications.push(value) },
-    api: { stream: resolveStream }, convertFileSrc: value => value,
+    api: { stream: resolveStream, sendFeedback: async () => {} }, readCache: () => [], writeCache: noop, convertFileSrc: value => value,
     cancelFade: noop, currentLevel: () => 0, ensureAnalyser: noop, fadeIn: async () => {}, fadeOut: async () => {}, fadeTo: async () => {},
     isCurrentToken: value => value === token, nextSourceToken: () => ++token,
     resumeAudioContext: noop, resumeOnGesture: noop,
@@ -74,7 +74,7 @@ async function fixture(t, resolveStream = async id => stream(id)) {
   player.bind();
   if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow); else delete globalThis.window;
   t.after(() => { player.$dispose(); delete globalThis[key]; });
-  return { player, audio, assignments, plays, saved, stats, notifications };
+  return { player, audio, assignments, plays, saved, stats, notifications, api:bindings.api, settings };
 }
 
 test('the last seek while resolving a source survives delayed metadata and stale timeupdates', async t => {
@@ -173,4 +173,161 @@ test('invalid positions do not poison progress and media duration clamps a queue
   f.audio.metadata(85);
   assert.equal(f.audio.currentTime, 85); assert.equal(f.player.progress, 85);
   f.player.seek(-20); assert.equal(f.audio.currentTime, 0); assert.equal(f.player.progress, 0);
+});
+
+test('a burst previews every tap but only the first and last reach the audio deck', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = await fixture(t);
+  await f.player.playQueue([track('200')]);
+  f.audio.metadata();
+  f.saved.length = 0;
+  let presenceUpdates = 0;
+  f.player.syncPresence = async () => { presenceUpdates++; };
+  for (let i = 0; i < 50; i++) {
+    const target = 10 + (i * 17) % 100;
+    f.player.seek(target);
+    assert.equal(f.player.progress, target);
+    if (i > 0) {
+      f.audio.time(10);
+      f.audio.dispatchEvent(new Event('progress'));
+      f.audio.onplaying?.();
+      assert.equal(f.player.progress, target);
+    }
+  }
+  assert.deepEqual(f.assignments, [10]);
+  assert.equal(f.saved.length, 0);
+  t.mock.timers.tick(130);
+  assert.deepEqual(f.assignments, [10, 43]);
+  t.mock.timers.tick(400);
+  assert.equal(f.audio.currentTime, 43);
+  assert.deepEqual(f.saved, [43]);
+  assert.equal(presenceUpdates, 1);
+  assert.deepEqual(f.stats, []);
+});
+
+test('changing the active song discards delayed audio and presence work from the last one', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = await fixture(t);
+  await f.player.playQueue([track('201'), track('202')]);
+  f.audio.metadata();
+  f.player.seek(12); f.player.seek(89);
+  await f.player.next();
+  f.audio.metadata();
+  f.saved.length = 0;
+  t.mock.timers.tick(500);
+  assert.equal(f.player.current.id, '202');
+  assert.deepEqual(f.assignments, [12]);
+  assert.equal(f.player.progress, 0);
+  assert.deepEqual(f.saved, []);
+});
+
+test('pause during a slow song request is immediate and survives loading and seeking', async t => {
+  const pending = deferred();
+  const f = await fixture(t, () => pending.promise);
+  const loading = f.player.playQueue([track('203')]);
+  await flush();
+  assert.equal(f.player.playRequested, true);
+  f.player.toggle();
+  assert.equal(f.player.playRequested, false);
+  f.player.seek(24); f.player.seek(87);
+  pending.resolve(stream('203'));
+  await loading;
+  f.audio.metadata();
+  assert.equal(f.audio.currentTime, 87);
+  assert.equal(f.audio.paused, true);
+  assert.equal(f.plays.length, 0);
+  f.player.toggle();
+  assert.equal(f.plays.length, 1);
+});
+
+test('play while resolving a paused load respects the latest user intent', async t => {
+  const pending = deferred();
+  const f = await fixture(t, () => pending.promise);
+  f.player.queue = [track('204')]; f.player.index = 0;
+  const loading = f.player.loadCurrent({ autoplay: false });
+  await flush();
+  f.player.setPlaying(true);
+  pending.resolve(stream('204'));
+  await loading;
+  assert.equal(f.plays.length, 1);
+  assert.equal(f.player.isPlaying, true);
+});
+
+test('stale ended events cannot skip a song when a new position is queued', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = await fixture(t);
+  await f.player.playQueue([track('205'), track('206')]);
+  f.audio.metadata();
+  f.player.seek(120);
+  f.player.seek(15);
+  f.audio.ended = true;
+  f.audio.onended();
+  t.mock.timers.tick(500);
+  assert.equal(f.player.current.id, '205');
+  assert.equal(f.audio.currentTime, 15);
+});
+
+test('starts the first fresh song without waiting for telemetry or a second wave batch', async t => {
+  const f = await fixture(t);
+  const feedback = deferred(), tail = deferred();
+  let calls = 0;
+  f.api.sendFeedback = () => feedback.promise;
+  f.api.wave = async () => ++calls === 1 ? { tracks: [track('151')], radio_session_id: 'r' } : tail.promise;
+  const opening = f.player.startWave('user:onyourwave');
+  await flush();
+  try {
+    assert.equal(f.player.current?.id, '151');
+    assert.equal(f.plays.length, 1);
+    assert.equal(f.player.loading, false);
+    assert.equal(calls, 2);
+  } finally {
+    feedback.resolve();
+    tail.resolve({ tracks: [track('152')], radio_session_id: 'r' });
+    await opening;
+    await flush();
+  }
+  assert.deepEqual(f.player.queue.map(t => t.id), ['151','152']);
+});
+
+test('pause while requesting the station survives the first track arriving', async t => {
+  const f = await fixture(t), station = deferred();
+  f.api.wave = () => station.promise;
+  const opening = f.player.startWave('user:onyourwave');
+  f.player.toggle();
+  assert.equal(f.player.playRequested, false);
+  station.resolve({tracks: [track('161')]});
+  await opening;
+  assert.equal(f.player.current.id, '161');
+  assert.equal(f.player.loading, false);
+  assert.equal(f.plays.length, 0);
+});
+
+test('a late wave continuation cannot append to or pause another album', async t => {
+  const f = await fixture(t), station = deferred();
+  await f.player.playQueue([track('171')]);
+  f.settings.autoWaveOnQueueEnd = true;
+  f.api.wave = () => station.promise;
+  const opening = f.player.next(true);
+  await f.player.playQueue([track('172')]);
+  station.resolve({ tracks: [track('173')] });
+  await opening;
+  assert.equal(f.player.current.id, '172');
+  assert.deepEqual(f.player.queue.map(t => t.id), ['172']);
+  assert.equal(f.audio.paused, false);
+  assert.equal(f.player.isWave, false);
+});
+
+test('a newer choice, a seek or a pause invalidates a slow album play request', async t => {
+  const f = await fixture(t);
+  const first = f.player.reservePlayback(), second = f.player.reservePlayback();
+  assert.equal(first(), false);
+  assert.equal(second(), true);
+  await f.player.playQueue([track('180')]);
+  assert.equal(second(), false);
+  const beforeSeek = f.player.reservePlayback();
+  f.player.seek(12);
+  assert.equal(beforeSeek(), false);
+  const pending = f.player.reservePlayback();
+  f.player.toggle();
+  assert.equal(pending(), false);
 });

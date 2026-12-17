@@ -20,6 +20,8 @@ class MemoryStorage {
   setItem(key,value) { this.values.set(key,String(value)); }
 }
 
+const matches = (entry, rule, history, now) => m.smartFilter(rule, history, now)(entry);
+
 test('catalog normalization rejects malformed IDs, paths and duplicate rows; unknown audio metrics stay unknown', () => {
   assert.equal(m.normalizeEntry(null),null);
   assert.equal(m.normalizeEntry(entry(1,{id:'12'})),null);
@@ -50,16 +52,16 @@ test('smart rules use real listening history, ignore future/corrupt data and han
   const now = Date.UTC(2026,10,2); const day = 86400000;
   const row = entry(1,{addedAt:now-day*5});
   const unplayed = {kind:'unplayed',days:30};
-  assert.equal(m.smartMatches(row,unplayed,[],now),true);
-  assert.equal(m.smartMatches(row,unplayed,[{id:row.id,at:now-day*29,seconds:20}],now),false);
-  assert.equal(m.smartMatches(row,unplayed,[{id:row.id,at:now-day*30,seconds:20}],now),false);
-  assert.equal(m.smartMatches(row,unplayed,[{id:row.id,at:now-day*30-1,seconds:200}],now),true);
-  assert.equal(m.smartMatches(row,unplayed,[null,{id:row.id,at:now+1,seconds:200},{id:row.id,at:now,seconds:19}],now),true);
-  assert.equal(m.smartMatches(row,{kind:'recent',days:7},[],now),true);
-  assert.equal(m.smartMatches(entry(1,{addedAt:now+1}),{kind:'recent',days:7},[],now),false);
-  assert.equal(m.smartMatches(row,{kind:'short',seconds:180},[],now),true);
-  assert.equal(m.smartMatches(entry(1,{durationMs:180000}),{kind:'short',seconds:180},[],now),false);
-  assert.equal(m.smartMatches(entry(1,{durationMs:0}),{kind:'short',seconds:180},[],now),false);
+  assert.equal(matches(row,unplayed,[],now),true);
+  assert.equal(matches(row,unplayed,[{id:row.id,at:now-day*29,seconds:20}],now),false);
+  assert.equal(matches(row,unplayed,[{id:row.id,at:now-day*30,seconds:20}],now),false);
+  assert.equal(matches(row,unplayed,[{id:row.id,at:now-day*30-1,seconds:200}],now),true);
+  assert.equal(matches(row,unplayed,[null,{id:row.id,at:now+1,seconds:200},{id:row.id,at:now,seconds:19}],now),true);
+  assert.equal(matches(row,{kind:'recent',days:7},[],now),true);
+  assert.equal(matches(entry(1,{addedAt:now+1}),{kind:'recent',days:7},[],now),false);
+  assert.equal(matches(row,{kind:'short',seconds:180},[],now),true);
+  assert.equal(matches(entry(1,{durationMs:180000}),{kind:'short',seconds:180},[],now),false);
+  assert.equal(matches(entry(1,{durationMs:0}),{kind:'short',seconds:180},[],now),false);
 });
 
 test('analysis sort places missing metrics last and proximity follows the chosen current track', () => {
@@ -129,7 +131,7 @@ test('smart-playlist storage failure never reports a saved playlist and analysis
   globalThis.__libraryVue = vue; globalThis.__libraryPinia = pinia;
   const storage = new MemoryStorage(); globalThis.localStorage = storage;
   const player = {current:null,queue:[],sourceQueue:[],playQueue:async()=>{}};
-  const stats = {events:[]}; globalThis.__libraryPlayer = player; globalThis.__libraryStats = stats;
+  const stats = {countedEvents:[]}; globalThis.__libraryPlayer = player; globalThis.__libraryStats = stats;
   let release; let calls = [];
   globalThis.__libraryInvoke = async (command,args) => {
     calls.push([command,args]);
@@ -166,4 +168,18 @@ test('smart-playlist storage failure never reports a saved playlist and analysis
   assert.equal(calls.filter(([command])=>command==='library_analyze').length,1);
   await store.remove(id(1)); assert.equal(store.entries.length,2); assert.match(store.error,/Disk unavailable/);
   store.$dispose();
+});
+
+test('an unplayed playlist indexes a large history once for all local files', () => {
+  const now = Date.now();
+  let reads = 0;
+  const history = Array.from({ length: 4000 }, (_, i) => ({
+    get id() { reads++; return id(i); },
+    at: now - 1000,
+    seconds: 25,
+  }));
+  const filter = m.smartFilter({ kind: 'unplayed', days: 30 }, history, now);
+  const hits = Array.from({ length: 5000 }, (_, i) => ({ id: id(i) })).filter(filter);
+  assert.equal(hits.length, 1000);
+  assert.equal(reads, 4000);
 });

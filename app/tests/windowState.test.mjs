@@ -167,19 +167,28 @@ test('lyrics shortcuts respect an already handled F11 and Escape leaves native f
   const actions = [];
   const nativeFullscreen = { value: true };
   const scope = {
+    showQueue: { value: false }, searchText: { value: '' },
     hint: { value: null }, showSettings: { value: false }, annotationOpen: { value: false }, nativeFullscreen,
     document: { querySelector: () => null },
     toggleWindow: () => actions.push('toggle'),
     exitFullscreen: () => actions.push('exit'),
     player: { closeLyrics: () => actions.push('close') },
   };
-  const handler = new Function('scope', `const {hint, showSettings, annotationOpen, nativeFullscreen, document, toggleWindow, exitFullscreen, player} = scope;\n${code}\nreturn onHintKey;`)(scope);
+  const handler = new Function('scope', `const {hint, showQueue, searchText, showSettings, annotationOpen, nativeFullscreen, document, toggleWindow, exitFullscreen, player} = scope;\n${code}\nreturn onHintKey;`)(scope);
   const event = (key, defaultPrevented = false) => ({ key, defaultPrevented, repeat: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault() { this.defaultPrevented = true; } });
   handler(event('F11', true));
   assert.deepEqual(actions, []);
   const unhandled = event('F11');
   handler(unhandled);
   assert.equal(unhandled.defaultPrevented, true);
+  assert.deepEqual(actions, ['toggle']);
+  scope.showQueue.value = true;
+  scope.searchText.value = 'лето';
+  handler(event('Escape'));
+  assert.equal(scope.showQueue.value, false);
+  assert.equal(scope.searchText.value, 'лето');
+  handler(event('Escape'));
+  assert.equal(scope.searchText.value, '');
   assert.deepEqual(actions, ['toggle']);
   handler(event('Escape'));
   assert.deepEqual(actions, ['toggle', 'exit']);

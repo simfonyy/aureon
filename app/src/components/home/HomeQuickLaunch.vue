@@ -57,9 +57,7 @@
             @click.stop
             @keydown="reorderWithKeyboard($event, playlist)"
           >
-            <svg width="13" height="18" viewBox="0 0 13 18" fill="currentColor" aria-hidden="true">
-              <circle v-for="point in gripPoints" :key="`${point[0]}-${point[1]}`" :cx="point[0]" :cy="point[1]" r="1" />
-            </svg>
+            <Icon name="drag" :size="18" />
           </button>
           <slot name="playlist-menu" :playlist="playlist" />
         </div>
@@ -87,7 +85,6 @@ const emit = defineEmits<{
 const library = useLibraryStore();
 const ui = useUiStore();
 const keyboardHintId = useId();
-const gripPoints = [[4, 5], [9, 5], [4, 9], [9, 9], [4, 13], [9, 13]];
 const failedCovers = reactive(new Set<string>());
 const dragging = ref(false);
 const reducedMotion = ref(false);

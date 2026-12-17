@@ -1,10 +1,5 @@
 <template>
   <section id="settings-hotkeys" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Горячие клавиши</h2>
-      <p>Сочетания внутри приложения и глобальные, работающие в фоне.</p>
-    </div>
-
     <SettingToggle
       label="Горячие клавиши в приложении"
       description="Управление плеером с клавиатуры, пока окно активно"
@@ -63,7 +58,7 @@
           >
             {{ globalLabel(row) }}
           </button>
-          <div class="icon-btn xs round">
+          <div class="icon-btn icon-xs round">
             <Icon name="more" :size="14" />
             <q-menu class="menu">
               <div class="menu-body">

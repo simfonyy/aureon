@@ -100,7 +100,7 @@
         </div>
 
         <div class="phone-seek" :inert="clipExpanded">
-          <q-slider
+          <PlaybackSlider :playing="player.isPlaying && seekPreview === null"
             :model-value="seekPreview ?? player.progress"
             :max="Math.max(1, player.duration)"
             :step="0.1"
@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import PlaybackSlider from "@/components/player/PlaybackSlider.vue";
 import { computed, onMounted, ref, watch } from 'vue';
 import Icon from '@/components/Icon.vue';
 import TrackMenu from '@/components/TrackMenu.vue';
@@ -163,8 +164,8 @@ const { style: paletteStyle } = useCoverPalette(() => track.value?.cover_url);
 const artists = computed(() => track.value ? artistNames(track.value.artists) : '');
 const liked = computed(() => Boolean(track.value && library.liked(track.value.id)));
 const played = computed(() => player.duration ? Math.max(0, Math.min(1, player.progress / player.duration)) : 0);
-const playIcon = computed(() => player.isPlaying ? 'pause' : 'play');
-const playLabel = computed(() => player.isPlaying ? 'Пауза' : 'Воспроизвести');
+const playIcon = computed(() => player.playRequested ? 'pause' : 'play');
+const playLabel = computed(() => player.playRequested ? 'Пауза' : 'Воспроизвести');
 const reduceMotion = computed(() => !ui.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches);
 const open = ref(false);
 const clipExpanded = ref(false);

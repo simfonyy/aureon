@@ -18,3 +18,15 @@ export function activeLyricIndex(lines: ReadonlyArray<{ time_ms: number }>, cloc
   }
   return low - 1;
 }
+
+export function lyricAtPosition(
+  lyrics: import('@/api/types').Lyrics | null | undefined, trackId: string, clockMs: number,
+): string {
+  if (!lyrics?.synced || lyrics.track_id !== trackId || !Array.isArray(lyrics.lines) || !Number.isFinite(clockMs)) return '';
+  const index = activeLyricIndex(lyrics.lines, clockMs);
+  const line = lyrics.lines[index];
+  if (!line || typeof line.text !== 'string') return '';
+  if (!lyrics.lines[index + 1] && clockMs - line.time_ms > 12_000) return '';
+  const text = line.text.replace(/<\d+:\d{1,2}(?:[.:]\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+  return /^\[[^\]]+\]$/.test(text) ? '' : text;
+}

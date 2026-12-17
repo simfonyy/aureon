@@ -1,3 +1,4 @@
+import { trackRowHeight } from '@/lib/trackMetrics';
 import { Dark } from "quasar";
 import type { InterfaceSettings, LyricsFont } from "./defaults";
 import { isLightColor, lightThemes, themePalettes } from "./themes";
@@ -47,13 +48,8 @@ export function applyInterfaceSettings(settings: InterfaceSettings): void {
       : rawText;
   const line = light ? "rgba(0, 0, 0, 0.105)" : "rgba(255, 255, 255, 0.085)";
   const fgDim = `color-mix(in srgb, ${text} 64%, ${background})`;
-  const fgFaint = `color-mix(in srgb, ${text} 42%, ${background})`;
-  const trackHeight =
-    settings.density === "compact"
-      ? 44
-      : settings.density === "spacious"
-        ? 58
-        : 52;
+  const fgFaint = `color-mix(in srgb, ${text} 51%, ${background})`;
+  const trackHeight = trackRowHeight(settings.density);
 
   const vars: Record<string, string> = {
     "--bg": background,

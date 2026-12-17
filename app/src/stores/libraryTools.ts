@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { usePlayerStore } from '@/stores/player';
 import { useStatsStore } from '@/stores/stats';
-import { asTrack, normalizeCatalog, normalizeEntry, normalizeSmart, parseSmart, SMART_KEY, MAX_PLAYLISTS, savedTextDocuments, smartMatches, sortLocal, buildSearchIndex, searchIndex, type LocalEntry, type TagPatch, type SmartPlaylist, type SmartRule, type LocalSort, type SearchDocument, type Identification } from '@/lib/libraryTools/model';
+import { asTrack, normalizeCatalog, normalizeEntry, normalizeSmart, parseSmart, SMART_KEY, MAX_PLAYLISTS, savedTextDocuments, smartFilter, sortLocal, buildSearchIndex, searchIndex, type LocalEntry, type TagPatch, type SmartPlaylist, type SmartRule, type LocalSort, type SearchDocument, type Identification } from '@/lib/libraryTools/model';
 
 interface ImportReport { tracks: unknown; errors: string[]; truncated: boolean }
 export interface DuplicateGroup { ids: string[]; similarity: number }
@@ -42,9 +42,12 @@ export const useLibraryToolsStore = defineStore('libraryTools', () => {
   });
   const index = computed(() => buildSearchIndex(allDocuments.value));
   const textHits = computed(() => searchIndex(index.value, query.value, 10000));
+  function smartRows(list: SmartPlaylist) {
+    const history = list.rule.kind === 'unplayed' ? stats.countedEvents : [];
+    return entries.value.filter(smartFilter(list.rule, history));
+  }
   const visibleEntries = computed(() => {
-    let rows = entries.value;
-    if (playlist.value) rows = rows.filter(row => smartMatches(row, playlist.value!.rule, stats.events));
+    let rows = playlist.value ? smartRows(playlist.value) : entries.value;
     if (query.value.trim()) { const ids = new Set(textHits.value.map(hit => hit.document.id)); rows = rows.filter(row => ids.has(row.id)); }
     return sortLocal(rows, sort.value, currentEntry.value);
   });
@@ -171,7 +174,7 @@ export const useLibraryToolsStore = defineStore('libraryTools', () => {
     finally { busy.value = false; }
   }
   return { entries, playlists, query, sort, selectedPlaylist, playlist, error, notices, busy, ready,
-    currentEntry, visibleEntries, textHits, cachedTexts, duplicateGroups, duplicatesTruncated, duplicatesReady,
+    currentEntry, visibleEntries, smartRows, textHits, cachedTexts, duplicateGroups, duplicatesTruncated, duplicatesReady,
     analyzing, analysisCurrent, analysisDone, analysisTotal, stopping,
     init, importFiles, editTags, remove, play, savePlaylist, removePlaylist, analyze, findDuplicates, identify, refreshTexts };
 });

@@ -43,16 +43,16 @@ html {
 .t-12,
 .label,
 .dim.t-12,
-.account-name,
-.nav,
-.menu-item,
-.btn,
-.btn-solid,
-.searchbar input {
+.account-name {
   font-size: calc(12px * var(--text-scale, 1)) !important;
 }
 
 .t-13,
+.nav,
+.menu-item,
+.btn,
+.btn-solid,
+.searchbar input,
 .side-item,
 .track-title,
 .profile-menu-name {
@@ -70,11 +70,11 @@ html {
 }
 
 .h1 {
-  font-size: calc(30px * var(--text-scale, 1)) !important;
+  font-size: calc(clamp(27px, 2.7vw, 38px) * var(--text-scale, 1)) !important;
 }
 
 .h2 {
-  font-size: calc(17px * var(--text-scale, 1)) !important;
+  font-size: calc(clamp(18px, 1.64vw, 22px) * var(--text-scale, 1)) !important;
 }
 
 html[data-cover-style="square"] .cover:not(.round) {

@@ -1,8 +1,27 @@
+import type { KaraokeWord } from '../karaoke';
 import type { FxEvent, FxWord } from './rendererTypes';
 import type { MusicAnalysis } from './music';
 
 export interface FxCandidate { wordId:string; type:'blood'|'impact'; score:number; reason:string }
 export interface FxDocument { transcript:string; words:FxWord[]; lines:Array<{id:string;wordIds:string[]}> }
+
+export function makeFxDocument(transcript: string, rows: KaraokeWord[][]): FxDocument {
+  const words: FxWord[] = [];
+  const lines: FxDocument['lines'] = [];
+  rows.forEach((row, i) => {
+    const lineId = 'l' + i;
+    const wordIds: string[] = [];
+    row.forEach((word, j) => {
+      const text = word.text.trim();
+      if (!text || /^\[.*\]$/.test(text)) return;
+      const id = lineId + '-w' + j;
+      wordIds.push(id);
+      words.push({ id, text: word.text, startMs: word.start, endMs: word.end, lineId });
+    });
+    if (wordIds.length) lines.push({ id: lineId, wordIds });
+  });
+  return { transcript, words, lines };
+}
 
 export function fingerprint(value:string):string {
   let hash=2166136261;

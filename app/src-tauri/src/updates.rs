@@ -164,6 +164,9 @@ fn selected_asset<'a>(release: &'a Release, identifier: &str) -> Option<&'a Asse
 
 #[tauri::command]
 pub async fn check_update(app: tauri::AppHandle) -> Result<Option<Update>, String> {
+    if app.config().identifier.ends_with("v2-preview") {
+        return Ok(None);
+    }
     let Some(release) = latest().await? else {
         return Ok(None);
     };
@@ -398,13 +401,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let portable = dir.path().join("Aureon.exe");
         fs::copy(&exe, &portable).unwrap();
+        #[cfg(target_os = "windows")]
+        {
+            let loader = exe.with_file_name("WebView2Loader.dll");
+            if loader.is_file() {
+                fs::copy(loader, dir.path().join("WebView2Loader.dll")).unwrap();
+            }
+        }
         let next = dir.path().join("next.exe");
         fs::copy(&exe, &next).unwrap();
         fs::OpenOptions::new().append(true).open(&next).unwrap().write_all(b"update test").unwrap();
-        let status = Command::new(&portable)
+        let mut worker = Command::new(&portable);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            worker.creation_flags(0x08000000);
+        }
+        let output = worker
             .args(["--exact", "updates::tests::portable_replaces_a_disposable_copy_in_place"])
-            .env(WORKER, dir.path()).status().unwrap();
-        assert!(status.success());
+            .env(WORKER, dir.path()).output().unwrap();
+        assert!(output.status.success(), "{}\n{}\n{}", output.status,
+            String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         assert_eq!(fs::metadata(portable).unwrap().len(), fs::metadata(next).unwrap().len());
     }
 

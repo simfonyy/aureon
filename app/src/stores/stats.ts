@@ -1,49 +1,13 @@
 import { defineStore } from "pinia";
+import { toRaw } from "vue";
+import { isPlayEvent, MIN_PLAY_SECONDS, type PlayEvent } from "@/lib/listeningReport";
 import type { Track } from "@/api/types";
 import { artistNames } from "@/lib/format";
 
+export type { PlayEvent, RankRow } from "@/lib/listeningReport";
+
 const KEY = "mashiro.stats";
 const LIMIT = 4000;
-const MIN_SECONDS = 20;
-
-export interface PlayEvent {
-  id: string;
-  title: string;
-  artist: string;
-  artistId: string;
-  cover: string | null;
-  at: number;
-  seconds: number;
-}
-
-export interface RankRow {
-  key: string;
-  label: string;
-  sub: string;
-  cover: string | null;
-  plays: number;
-  seconds: number;
-}
-
-function startOfDay(value: number | Date): number {
-  const d = new Date(value);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
-
-function periodStart(days: number): number {
-  return startOfDay(Date.now()) - Math.max(0, days - 1) * 86400000;
-}
-
-function dayKey(value: number | Date): string {
-  const d = new Date(value);
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${month}-${day}`;
-}
-
-function counts(seconds: number): number {
-  return seconds >= MIN_SECONDS ? 1 : 0;
-}
 
 function load(): PlayEvent[] {
   try {
@@ -51,7 +15,7 @@ function load(): PlayEvent[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed as PlayEvent[];
+    return parsed.slice(-LIMIT).filter(isPlayEvent);
   } catch {
     return [];
   }
@@ -61,129 +25,21 @@ let saveTimer: number | null = null;
 
 export const useStatsStore = defineStore("stats", {
   state: () => ({
-    events: load() as PlayEvent[],
+    events: load(),
     activeId: "" as string,
   }),
 
   getters: {
-    totalSeconds:
-      (s) =>
-      (days: number): number => {
-        const from = periodStart(days);
-        return s.events.reduce(
-          (sum, e) => (e.at >= from ? sum + e.seconds : sum),
-          0,
-        );
-      },
-
-    totalPlays:
-      (s) =>
-      (days: number): number => {
-        const from = periodStart(days);
-        return s.events.filter((e) => e.at >= from && e.seconds >= MIN_SECONDS)
-          .length;
-      },
-
-    uniqueTracks:
-      (s) =>
-      (days: number): number => {
-        const from = periodStart(days);
-        const ids = new Set<string>();
-        for (const e of s.events) {
-          if (e.at >= from && e.seconds >= MIN_SECONDS) ids.add(e.id);
-        }
-        return ids.size;
-      },
-
-    activeDays:
-      (s) =>
-      (days: number): number => {
-        const from = periodStart(days);
-        const seen = new Set<string>();
-        for (const e of s.events) {
-          if (e.at >= from && e.seconds > 0) seen.add(dayKey(e.at));
-        }
-        return seen.size;
-      },
-
-    topTracks:
-      (s) =>
-      (days: number, limit = 10): RankRow[] => {
-        const from = periodStart(days);
-        const map = new Map<string, RankRow>();
-        for (const e of s.events) {
-          if (e.at < from) continue;
-          const row = map.get(e.id);
-          if (row) {
-            row.plays += counts(e.seconds);
-            row.seconds += e.seconds;
-          } else {
-            map.set(e.id, {
-              key: e.id,
-              label: e.title,
-              sub: e.artist,
-              cover: e.cover,
-              plays: counts(e.seconds),
-              seconds: e.seconds,
-            });
-          }
-        }
-        return [...map.values()]
-          .sort((a, b) => b.seconds - a.seconds)
-          .slice(0, limit);
-      },
-
-    topArtists:
-      (s) =>
-      (days: number, limit = 10): RankRow[] => {
-        const from = periodStart(days);
-        const map = new Map<string, RankRow>();
-        for (const e of s.events) {
-          if (e.at < from) continue;
-          const key = e.artist || "Без исполнителя";
-          const row = map.get(key);
-          if (row) {
-            row.plays += counts(e.seconds);
-            row.seconds += e.seconds;
-            if (!row.cover) row.cover = e.cover;
-          } else {
-            map.set(key, {
-              key: e.artistId || key,
-              label: key,
-              sub: "",
-              cover: e.cover,
-              plays: counts(e.seconds),
-              seconds: e.seconds,
-            });
-          }
-        }
-        return [...map.values()]
-          .sort((a, b) => b.seconds - a.seconds)
-          .slice(0, limit);
-      },
-
-    daily:
-      (s) =>
-      (
-        days: number,
-      ): Array<{ day: string; label: string; seconds: number }> => {
-        const out: Array<{ day: string; label: string; seconds: number }> = [];
-        const first = periodStart(days);
-        for (let i = 0; i < days; i++) {
-          const d = new Date(first + i * 86400000);
-          out.push({
-            day: dayKey(d),
-            label: `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`,
-            seconds: 0,
-          });
-        }
-        const index = new Map(out.map((row) => [row.day, row]));
-        for (const e of s.events) {
-          const row = index.get(dayKey(e.at));
-          if (row) row.seconds += e.seconds;
-        }
-        return out;
-      },
+    latestCounted: state => (state.events.at(-1)?.seconds ?? 0) >= MIN_PLAY_SECONDS,
+    countedEvents(): PlayEvent[] {
+      const limit = this.events.length - (this.latestCounted ? 0 : 1);
+      const events = toRaw(this.events);
+      const result: PlayEvent[] = [];
+      for (let i = 0; i < limit; i++) {
+        if (events[i].seconds >= MIN_PLAY_SECONDS) result.push(events[i]);
+      }
+      return result;
+    },
   },
 
   actions: {
@@ -192,7 +48,7 @@ export const useStatsStore = defineStore("stats", {
       const write = () => {
         saveTimer = null;
         try {
-          localStorage.setItem(KEY, JSON.stringify(this.events));
+          localStorage.setItem(KEY, JSON.stringify(toRaw(this.events)));
         } catch {
           this.events = this.events.slice(-1000);
         }
@@ -207,7 +63,10 @@ export const useStatsStore = defineStore("stats", {
 
     begin(track: Track) {
       const last = this.events[this.events.length - 1];
-      if (last && last.id === track.id && Date.now() - last.at < 4000) return;
+      if (last && last.id === track.id && Date.now() - last.at < 4000) {
+        this.activeId = track.id;
+        return;
+      }
       this.events.push({
         id: track.id,
         title: track.title,

@@ -1,11 +1,11 @@
 <template>
-  <button type="button" :aria-label="buttonLabel" :aria-pressed="buttonPressed" :disabled="buttonDisabled" @keydown.space.stop @keydown.enter.stop v-if="id === 'play'" class="play play-sm" @click="player.toggle()">
+  <button type="button" :aria-label="buttonLabel" :aria-pressed="buttonPressed" :disabled="buttonDisabled" @keydown.space.stop @keydown.enter.stop v-if="id === 'play'" :aria-busy="player.loading && player.playRequested" class="play play-sm" @click="player.toggle()">
     <Transition name="ic-pop" mode="out-in">
-      <q-spinner v-if="player.loading" key="load" size="14px" color="dark" />
+      <q-spinner v-if="player.loading && player.playRequested" key="load" size="14px" color="dark" />
       <Icon
         v-else
-        :key="player.isPlaying ? 'pause' : 'play'"
-        :name="player.isPlaying ? 'pause' : 'play'"
+        :key="player.playRequested ? 'pause' : 'play'"
+        :name="player.playRequested ? 'pause' : 'play'"
         :size="18"
       />
     </Transition>
@@ -76,16 +76,6 @@
   >
     <Icon name="lyrics" :size="18" />
     <q-tooltip>Текст песни</q-tooltip>
-  </button>
-
-  <button type="button" :aria-label="buttonLabel" :aria-pressed="buttonPressed" :disabled="buttonDisabled" @keydown.space.stop @keydown.enter.stop
-    v-else-if="id === 'queue'"
-    class="icon-btn"
-    :class="{ on: panels.queueOpen }"
-    @click="panels.toggleQueue()"
-  >
-    <Icon name="queue" :size="18" />
-    <q-tooltip>Очередь треков</q-tooltip>
   </button>
 
   <button type="button" :aria-label="buttonLabel" :aria-pressed="buttonPressed" :disabled="buttonDisabled" @keydown.space.stop @keydown.enter.stop v-else-if="id === 'mini'" class="icon-btn" @click="panels.enterMini()">
@@ -176,7 +166,7 @@
       <Icon :name="player.muted ? 'volumeOff' : 'volume'" :size="18" />
       <q-menu v-model="volumeOpen" class="player-volume-menu" anchor="top middle" self="bottom middle" :offset="[0, 8]" no-parent-event no-focus no-refocus transition-show="player-volume" transition-hide="player-volume" :transition-duration="180" @pointerenter="openVolume" @pointerleave="scheduleVolumeClose" @show="focusPendingVolumeSlider" @hide="onVolumeHide">
         <div ref="volumePanel" class="player-volume-panel" role="dialog" aria-label="Настройка громкости" @focusin="openVolume" @focusout="scheduleVolumeClose" @wheel.prevent.stop="onVolumeWheel" @keydown.space.stop>
-          <q-slider class="player-volume-slider" aria-label="Уровень громкости" :aria-valuetext="`${Math.round((player.muted ? 0 : player.volume) * 100)}%`" :model-value="player.muted ? 0 : player.volume" :min="0" :max="1" :step="0.01" vertical reverse dense thumb-size="12px" track-size="3px" color="primary" @update:model-value="(v) => applyVolume(Number(v ?? 0))" @pan="onVolumePan" />
+          <q-slider class="player-volume-slider" aria-label="Уровень громкости" :aria-valuetext="`${Math.round((player.muted ? 0 : player.volume) * 100)}%`" :model-value="player.muted ? 0 : player.volume" :min="0" :max="1" :step="0.01" vertical reverse dense thumb-size="14px" track-size="5px" color="primary" @update:model-value="(v) => applyVolume(Number(v ?? 0))" @pan="onVolumePan" />
         </div>
       </q-menu>
     </button>
@@ -257,10 +247,10 @@ const library = useLibraryStore();
 const panels = usePanelsStore();
 const sleep = useSleepStore();
 const buttonLabel = computed(() => ({
-  play: player.isPlaying ? 'Пауза' : 'Воспроизвести', shuffle: 'Перемешать',
+  play: player.playRequested ? 'Пауза' : 'Воспроизвести', shuffle: 'Перемешать',
   prev: 'Предыдущий трек', next: 'Следующий трек', repeat: repeatLabel.value,
   like: isLiked.value ? 'Убрать из «Мне нравится»' : 'Нравится', dislike: 'Не нравится',
-  lyrics: 'Текст песни', queue: 'Очередь треков', mini: 'Мини-плеер',
+  lyrics: 'Текст песни', mini: 'Мини-плеер',
   sleep: 'Таймер сна', speed: 'Скорость воспроизведения', quality: 'Качество звука', volume: 'Громкость',
 }[props.id]));
 const buttonPressed = computed(() => {
@@ -268,7 +258,6 @@ const buttonPressed = computed(() => {
   if (props.id === 'repeat') return player.repeat !== 'off';
   if (props.id === 'like') return isLiked.value;
   if (props.id === 'lyrics') return player.showLyrics;
-  if (props.id === 'queue') return panels.queueOpen;
   return undefined;
 });
 const buttonDisabled = computed(() => props.id === 'prev' ? !player.hasPrev : ['play', 'like', 'dislike', 'lyrics'].includes(props.id) && !player.current);

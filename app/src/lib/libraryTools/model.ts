@@ -96,14 +96,20 @@ export function parseSmart(raw: string | null): SmartPlaylist[] {
   if (!raw || raw.length > 128 * 1024) return [];
   try { return normalizeSmart(JSON.parse(raw)); } catch { return []; }
 }
-export function smartMatches(entry: LocalEntry, rule: SmartRule, history: readonly PlayStamp[], now = Date.now()): boolean {
-  if (!Number.isFinite(now)) return false;
-  if (rule.kind === 'short') return Number.isFinite(rule.seconds) && rule.seconds > 0 && entry.durationMs > 0 && entry.durationMs < rule.seconds * 1000;
+export function smartFilter(rule: SmartRule, history: readonly PlayStamp[], now = Date.now()): (entry: LocalEntry) => boolean {
+  if (!Number.isFinite(now)) return () => false;
+  if (rule.kind === 'short') {
+    const limit = rule.seconds * 1000;
+    return entry => Number.isFinite(limit) && entry.durationMs > 0 && entry.durationMs < limit;
+  }
   const boundary = now - rule.days * 86400000;
-  if (!Number.isFinite(boundary) || rule.days < 1) return false;
-  if (rule.kind === 'recent') return entry.addedAt > 0 && entry.addedAt >= boundary && entry.addedAt <= now;
-  // The existing statistics count a play after 20 seconds. Future/corrupt events are ignored.
-  return !history.some(play => play?.id === entry.id && Number.isFinite(play.at) && play.at >= boundary && play.at <= now && Number.isFinite(play.seconds) && play.seconds >= 20);
+  if (!Number.isFinite(boundary) || rule.days < 1) return () => false;
+  if (rule.kind === 'recent') return entry => entry.addedAt > 0 && entry.addedAt >= boundary && entry.addedAt <= now;
+  const heard = new Set<string>();
+  for (const play of history) {
+    if (play && Number.isFinite(play.at) && play.at >= boundary && play.at <= now && Number.isFinite(play.seconds) && play.seconds >= 20) heard.add(play.id);
+  }
+  return entry => !heard.has(entry.id);
 }
 export function ruleLabel(rule: SmartRule): string {
   if (rule.kind === 'recent') return `Добавлено за ${rule.days} дн.`;

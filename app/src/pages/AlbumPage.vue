@@ -1,16 +1,18 @@
 <template>
-  <q-page class="scroll-page album-page" :style="paletteStyle">
-    <q-scroll-area class="scroll-page-area">
-      <div class="scroll-page-inner">
-        <div v-if="loading" class="flex flex-center" style="height: 300px">
-          <q-spinner size="26px" color="primary" />
-        </div>
-
-        <template v-else-if="album">
-          <div class="page-head album-hero">
-            <div v-if="album.cover_url && !coverFailed" class="album-hero-tint" aria-hidden="true">
-              <img :src="album.cover_url" alt="" decoding="async" @error="coverFailed = true" />
-            </div>
+  <q-page class="scroll-page catalog-page album-page" :style="paletteStyle">
+    <div v-if="loading" class="flex flex-center" style="height: 300px">
+      <q-spinner size="26px" color="primary" />
+    </div>
+    <template v-else-if="album">
+      <q-virtual-scroll
+        :key="id"
+        class="catalog-scroll track-virtual"
+        :items="album.tracks"
+        :virtual-scroll-item-size="rowSize"
+        :virtual-scroll-slice-size="24"
+      >
+        <template #before>
+          <header class="page-head catalog-record album-hero">
             <div ref="albumCover" class="cover head-cover album-cover">
               <img
                 decoding="async"
@@ -23,15 +25,15 @@
             </div>
 
             <div class="head-info">
-              <div class="head-kind">Альбом</div>
-              <h1 class="head-title">{{ album.title }}</h1>
+              <div class="head-kind">Альбом<span v-if="album.year">{{ album.year }}</span></div>
+              <h1 class="head-title" :style="{ '--title-units': album.title?.length || 1 }" :title="album.title">{{ album.title }}</h1>
               <div class="album-artists">
                 <ArtistsLine :artists="album.artists" :limit="3" />
               </div>
               <div class="head-meta album-details">
-                <span v-if="album.year">{{ album.year }}</span>
                 <span v-if="album.genre">{{ album.genre }}</span>
                 <span>{{ plural(album.tracks.length, "трек", "трека", "треков") }}</span>
+                <span v-if="duration">{{ duration }}</span>
               </div>
 
               <div class="head-actions">
@@ -45,19 +47,19 @@
                   <span>Слушать</span>
                 </button>
 
-                <button
-                  class="btn"
-                  type="button"
-                  :disabled="!album.tracks.length"
-                  @click="shufflePlay"
-                >
-                  <Icon name="shuffle" :size="15" />
-                  <span>Перемешать</span>
-                </button>
-
                 <button class="btn" type="button" aria-label="Волна по альбому" title="Волна по альбому" @click="playAlbumWave">
                   <Icon name="wave" :size="15" />
                   <span>Волна</span>
+                </button>
+
+                <button
+                  class="icon-btn"
+                  type="button"
+                  title="Перемешать"
+                  :disabled="!album.tracks.length"
+                  @click="shufflePlay"
+                >
+                  <Icon name="shuffle" :size="18" />
                 </button>
 
                 <button
@@ -149,124 +151,117 @@
                 </button>
               </div>
             </div>
-          </div>
-
-          <div v-if="selectedIds.length" class="select-float">
-            <button
-              class="track-check-box"
-              :class="{ on: allSelected }"
-              type="button"
-              title="Выбрать все"
-              @click="toggleSelectAll"
-            >
-              <Icon v-if="allSelected" name="check" :size="13" />
-            </button>
-
-            <div class="select-bar-count t-12 w-600">
-              {{ plural(selectedIds.length, "трек", "трека", "треков") }}
-            </div>
-
-            <div class="select-bar-actions">
-              <button
-                class="btn"
-                type="button"
-                :disabled="!selectedIds.length"
-                @click="playSelected"
-              >
-                <Icon name="play" :size="14" />
-                <span>Слушать</span>
-              </button>
-
-              <button
-                class="btn"
-                type="button"
-                :disabled="!selectedIds.length"
-                @click="enqueueSelected"
-              >
-                <Icon name="addQueue" :size="14" />
-                <span>В очередь</span>
-              </button>
-
-              <button class="btn" type="button" :disabled="!selectedIds.length">
-                <Icon name="playlistAdd" :size="14" />
-                <span>В плейлист</span>
-                <q-menu class="menu" anchor="bottom start" self="top start">
-                  <div class="menu-body">
-                    <div
-                      v-if="!library.playlists.length"
-                      class="menu-item disabled"
-                    >
-                      <span>Нет плейлистов</span>
-                    </div>
-                    <div
-                      v-for="playlist in library.playlists"
-                      :key="playlist.kind"
-                      class="menu-item"
-                      v-close-popup
-                      @click="addSelectedTo(playlist.kind)"
-                    >
-                      <div class="cover menu-cover">
-                        <img
-                          v-if="playlist.cover_url"
-                          :src="playlist.cover_url"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                        <Icon v-else name="queue" :size="14" class="faint" />
-                      </div>
-                      <span class="ellipsis">{{ playlist.title }}</span>
-                    </div>
-                  </div>
-                </q-menu>
-              </button>
-
-              <button
-                class="icon-btn sm"
-                type="button"
-                title="Снять выделение"
-                @click="clearSelection"
-              >
-                <Icon name="close" :size="15" />
-              </button>
-            </div>
-          </div>
-
-          <div class="album-tracklist">
-            <div class="head-row album-track-head">
-              <span class="album-select-space" aria-hidden="true" />
-              <div class="album-track-number">#</div>
-              <div class="col">Название</div>
-              <div style="width: 40px; text-align: right">Время</div>
-            </div>
-
-            <LazyTracks v-slot="{ item, index }" :items="album.tracks">
-              <TrackRow
-                :track="item"
-                :index="index"
-                :show-cover="false"
-                :show-album="false"
-                :selectable="true"
-                :selected="selectedIds.includes(item.id)"
-                @play="playFrom(index)"
-                @toggle-select="toggleRow(item.id, $event)"
-              />
-            </LazyTracks>
-          </div>
+          </header>
+          <p v-if="!album.tracks.length" class="dim t-13">В альбоме нет доступных треков</p>
         </template>
+        <template #default="{ item, index }">
+          <TrackRow
+            :key="item.id + '-' + index"
+            :track="item"
+            :index="index"
+            :show-cover="false"
+            :show-album="false"
+            :selectable="true"
+            :selected="selectedSet.has(item.id)"
+            @play="playFrom(index)"
+            @toggle-select="toggleRow(item.id, $event)"
+          />
+        </template>
+      </q-virtual-scroll>
 
-        <div v-else class="dim t-13">Не удалось загрузить альбом</div>
+      <div v-if="selectedIds.length" class="select-float">
+        <button
+          class="track-check-box"
+          :class="{ on: allSelected }"
+          type="button"
+          title="Выбрать все"
+          @click="toggleSelectAll"
+        >
+          <Icon v-if="allSelected" name="check" :size="13" />
+        </button>
+
+        <div class="select-bar-count t-12 w-600">
+          {{ plural(selectedIds.length, "трек", "трека", "треков") }}
+        </div>
+
+        <div class="select-bar-actions">
+          <button
+            class="btn"
+            type="button"
+            :disabled="!selectedIds.length"
+            @click="playSelected"
+          >
+            <Icon name="play" :size="14" />
+            <span>Слушать</span>
+          </button>
+
+          <button
+            class="btn"
+            type="button"
+            :disabled="!selectedIds.length"
+            @click="enqueueSelected"
+          >
+            <Icon name="addQueue" :size="14" />
+            <span>В очередь</span>
+          </button>
+
+          <button class="btn" type="button" :disabled="!selectedIds.length">
+            <Icon name="playlistAdd" :size="14" />
+            <span>В плейлист</span>
+            <q-menu class="menu" anchor="bottom start" self="top start">
+              <div class="menu-body">
+                <div
+                  v-if="!library.playlists.length"
+                  class="menu-item disabled"
+                >
+                  <span>Нет плейлистов</span>
+                </div>
+                <div
+                  v-for="playlist in library.playlists"
+                  :key="playlist.kind"
+                  class="menu-item"
+                  v-close-popup
+                  @click="addSelectedTo(playlist.kind)"
+                >
+                  <div class="cover menu-cover">
+                    <img
+                      v-if="playlist.cover_url"
+                      :src="playlist.cover_url"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <Icon v-else name="queue" :size="14" class="faint" />
+                  </div>
+                  <span class="ellipsis">{{ playlist.title }}</span>
+                </div>
+              </div>
+            </q-menu>
+          </button>
+
+          <button
+            class="icon-btn icon-sm"
+            type="button"
+            title="Снять выделение"
+            @click="clearSelection"
+          >
+            <Icon name="close" :size="15" />
+          </button>
+        </div>
       </div>
-    </q-scroll-area>
+    </template>
+    <div v-else class="catalog-scroll dim t-13">Не удалось загрузить альбом</div>
   </q-page>
 </template>
 
 <script setup lang="ts">
+import { trackRowHeight } from '@/lib/trackMetrics';
+import { phoneLayout } from '@/lib/phoneLayout';
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import Icon from "@/components/Icon.vue";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { Notify } from "quasar";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
-import LazyTracks from "@/components/LazyTracks.vue";
+import { useUiStore } from "@/stores/ui/index";
 import TrackRow from "@/components/TrackRow.vue";
 import { api } from "@/api/client";
 import type { AlbumPage } from "@/api/types";
@@ -282,10 +277,19 @@ const props = defineProps<{ id: string }>();
 const router = useRouter();
 const player = usePlayerStore();
 const library = useLibraryStore();
+const ui = useUiStore();
+const rowSize = computed(() => trackRowHeight(ui.settings.density, phoneLayout));
 
 const album = ref<AlbumPage | null>(null);
 const loading = ref(false);
 const selectedIds = ref<string[]>([]);
+const selectedSet = computed(() => new Set(selectedIds.value));
+const duration = computed(() => {
+  const ms = album.value?.tracks.reduce((total, track) => total + (track.duration_ms || 0), 0);
+  if (!ms) return "";
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  return minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`;
+});
 const lastPicked = ref<string | null>(null);
 const coverFailed = ref(false);
 const { style: paletteStyle } = useCoverPalette(() => coverFailed.value ? null : album.value?.cover_url);
@@ -306,13 +310,13 @@ const allSelected = computed(() => {
   const tracks = album.value?.tracks || [];
   return (
     tracks.length > 0 &&
-    tracks.every((track) => selectedIds.value.includes(track.id))
+    tracks.every((track) => selectedSet.value.has(track.id))
   );
 });
 
 const selectedTracks = computed(() =>
   (album.value?.tracks || []).filter((track) =>
-    selectedIds.value.includes(track.id),
+    selectedSet.value.has(track.id),
   ),
 );
 
@@ -407,17 +411,19 @@ function shufflePlay() {
 }
 
 async function load() {
-  const key = `album.${props.id}`;
+  const id = props.id;
+  const key = `album.${id}`;
+  clearSelection();
   const cached = readCache<AlbumPage>(key);
   album.value = cached ?? null;
   loading.value = !cached;
 
-  await swr<AlbumPage>(key, () => api.album(props.id), {
+  await swr<AlbumPage>(key, () => api.album(id), {
     onData: (data) => {
-      album.value = data;
+      if (props.id === id) album.value = data;
     },
     onSettled: () => {
-      loading.value = false;
+      if (props.id === id) loading.value = false;
     },
   });
 }

@@ -20,8 +20,7 @@
       </div>
 
       <p class="mpe-note">
-        Это настоящий мини-плеер с текущим треком — кнопки в предпросмотре не
-        нажимаются, чтобы ничего не задеть случайно.
+        В предпросмотре кнопки отключены.
       </p>
 
       <div class="mpe-preview-actions">
@@ -29,7 +28,7 @@
           <Icon name="mini" :size="15" />
           {{ panels.mini ? "Мини-плеер открыт" : "Открыть мини-плеер" }}
         </button>
-        <button class="settings-reset-button" type="button" @click="reset">
+        <button class="settings-reset-button" data-setting="Сбросить вид мини-плеера" type="button" @click="reset">
           Сбросить вид
         </button>
       </div>
@@ -37,7 +36,7 @@
 
     <div class="mpe-controls">
       <div class="mpe-group">
-        <div class="mpe-group-head">Размер окна</div>
+        <div class="mpe-group-head" data-setting="Размер окна">Размер окна</div>
         <div class="mpe-grid">
           <EditRange
             label="Ширина"
@@ -338,12 +337,6 @@ function onListDrop(event: DragEvent) {
   align-items: start;
 }
 
-@media (max-width: 980px) {
-  .mpe {
-    grid-template-columns: 1fr;
-  }
-}
-
 .mpe-preview {
   position: sticky;
   top: 0;
@@ -354,6 +347,11 @@ function onListDrop(event: DragEvent) {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) * 0.9);
   background: var(--surface);
+}
+
+@container settings-body (max-width: 675px) {
+  .mpe { grid-template-columns: minmax(0, 1fr); }
+  .mpe-preview { position: relative; top: auto; }
 }
 
 .mpe-preview-head {

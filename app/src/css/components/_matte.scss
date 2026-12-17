@@ -8,40 +8,21 @@ html[data-appearance] {
   .topbar { border-bottom: 1px solid var(--matte-border); }
   .rightbar { background: var(--matte-sidebar); border-left-color: var(--matte-border); }
   .player-bar, .pe-panel { background: var(--surface); border-color: var(--line); box-shadow: none; backdrop-filter: none; }
-  .settings-nav, .settings-content { background: var(--bg); }
-  .settings-nav { border-right: 1px solid var(--line); }
-  .settings-group {
-    min-width: 0;
-    padding: 20px;
-    border: 1px solid var(--matte-border);
-    border-radius: var(--radius);
-    background: var(--matte-raised);
-    box-shadow: 0 3px 12px -9px var(--shadow-soft);
-  }
-  .settings-group-head h2 { font-size: calc(14px * var(--text-scale, 1)); letter-spacing: -.01em; text-transform: none; }
-  .settings-group-head p { color: var(--fg-dim); margin-top: 5px; }
-  .settings-subgroup-head { color: var(--fg-dim); }
-  .setting-row { border-top-color: var(--line); }
-  .setting-row:hover { background: color-mix(in srgb, var(--fg) 3%, transparent); }
   .settings-choice { border: 1px solid var(--line); background: var(--bg); }
   .settings-choice button.on { background: var(--surface-2); }
   .player-cover, .cover { box-shadow: none; }
   .nav.on { background: var(--surface-2); border-color: var(--matte-border); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
   .nav.on .ic { color: var(--accent); }
   .nav:hover, .side-item:hover { background: var(--surface); }
-  .settings-nav-item.on { background: var(--surface-2); }
   .card, .wave-pick, .home-card {
-    background: var(--matte-raised);
-    border: 1px solid var(--line);
-    box-shadow: 0 3px 10px -8px var(--shadow-soft);
-    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
   }
-  .card:hover, .wave-pick:hover, .home-card:hover {
-    background: var(--surface-2);
-    border-color: color-mix(in srgb, var(--fg) 18%, var(--bg));
-    box-shadow: 0 5px 16px -10px var(--shadow-soft);
+  .card:focus-visible, .wave-pick:focus-visible, .home-card:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 3px;
   }
-  .card:focus-within, .wave-pick:focus-within, .home-card:focus-within { border-color: var(--accent); }
   .searchbar { border: 1px solid var(--line); background: var(--bg); }
   .searchbar:hover { background: var(--surface); }
   .searchbar:focus-within { border-color: var(--accent); box-shadow: none; background: var(--bg); }
@@ -69,13 +50,6 @@ html[data-appearance] {
   .q-menu, .q-dialog__inner > div { background: var(--surface); backdrop-filter: none; }
 }
 html[data-appearance][data-theme='oled'] { --matte-sidebar: var(--bg); }
-@media (max-width: 1050px) {
-  html[data-appearance] .settings-group { padding: 16px; }
-}
-@media (max-width: 900px) {
-  html[data-appearance] .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }
-}
-html[data-appearance] .app-shell.queue-open .settings-nav { border-right: 0; border-bottom: 1px solid var(--line); }
 .background-choices .background-choice { background: var(--surface); border-color: var(--line); color: var(--fg); box-shadow: none; }
 .background-choices .background-choice.selected { border-color: var(--accent); background: var(--surface); box-shadow: none; }
 .background-choices .choice-top { color: var(--fg); justify-content: space-between; }

@@ -6,44 +6,58 @@
       <QueuePlaylistButton />
       <button type="button" class="icon-btn round" aria-label="Скрыть очередь" @click="emit('close')"><Icon name="close" :size="16" /></button>
     </header>
-    <q-scroll-area class="lyrics-queue-scroll">
-      <CreativeTrackList :tracks="queueTracks" v-slot="{track,index}">
-      <div class="lyrics-queue-row" :class="{ current: queueIndex(track,index) === player.index }">
-        <button type="button" class="lyrics-queue-select" :aria-label="`Включить ${track.title}`" :aria-current="queueIndex(track,index) === player.index ? 'true' : undefined" @click="play(queueIndex(track,index))">
-          <span class="lyrics-queue-number">{{ queueIndex(track,index) + 1 }}</span>
-          <img v-if="track.cover_url" :src="track.cover_url" alt="" loading="lazy" />
-          <span v-else class="lyrics-queue-placeholder"><Icon name="note" :size="20" /></span>
-          <span class="lyrics-queue-meta"><b>{{ track.title }}</b><small>{{ artistNames(track.artists) }}</small></span>
-          <span class="lyrics-queue-time">{{ formatDuration(track.duration_ms) }}</span>
-        </button>
-        <span v-if="queueIndex(track,index) === player.index" class="lyrics-queue-meter" :class="{ playing: player.isPlaying }" aria-hidden="true"><i /><i /><i /><i /></span>
-        <button v-else type="button" class="icon-btn round" :aria-label="`Меню трека ${track.title}`"><Icon name="more" :size="17" /><TrackMenu :track="track" /></button>
-      </div>
-      </CreativeTrackList>
-      <p v-if="!visibleQueue.length" class="lyrics-queue-empty">Очередь пуста</p>
-    </q-scroll-area>
+    <q-virtual-scroll v-if="player.queue.length" ref="list" class="lyrics-queue-scroll"
+      :style="{ '--queue-digits': Math.max(2, String(player.queue.length).length) + 'ch' }"
+      :items="player.queue" :virtual-scroll-item-size="60" :virtual-scroll-slice-size="16">
+      <template #default="{ item: track, index }">
+        <div :key="index + ':' + track.id" class="lyrics-queue-row" :class="{ current: index === player.index }">
+          <button type="button" class="lyrics-queue-select" :aria-label="`Включить ${track.title}`"
+            :aria-current="index === player.index ? 'true' : undefined" @click="play(index)">
+            <span class="lyrics-queue-number">{{ index + 1 }}</span>
+            <img v-if="track.cover_url" :src="track.cover_url" alt="" decoding="async" />
+            <span v-else class="lyrics-queue-placeholder"><Icon name="note" :size="20" /></span>
+            <span class="lyrics-queue-meta">
+              <b :title="track.title">{{ track.title }}</b>
+              <small :title="artistNames(track.artists)">{{ artistNames(track.artists) }}</small>
+            </span>
+            <span class="lyrics-queue-time">{{ formatDuration(track.duration_ms) }}</span>
+          </button>
+          <span v-if="index === player.index" class="lyrics-queue-meter" :class="{ playing: player.isPlaying }" aria-hidden="true"><i /><i /><i /><i /></span>
+          <button v-else type="button" class="icon-btn round" :aria-label="`Меню трека ${track.title}`">
+            <Icon name="more" :size="17" /><TrackMenu :track="track" />
+          </button>
+        </div>
+      </template>
+    </q-virtual-scroll>
+    <p v-else class="lyrics-queue-empty">Очередь пуста</p>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import type {Track} from '@/api/types';
+import { ref, watch } from 'vue';
+import type { QVirtualScroll } from 'quasar';
 import Icon from '@/components/Icon.vue';
 import TrackMenu from '@/components/TrackMenu.vue';
 import QueuePlaylistButton from '@/components/QueuePlaylistButton.vue';
-import CreativeTrackList from '@/components/creative/CreativeTrackList.vue';
 import { artistNames, formatDuration } from '@/lib/format';
 import { usePlayerStore } from '@/stores/player/index';
 const emit = defineEmits<{ close: [] }>();
 const player = usePlayerStore();
-const visibleQueue = computed(() => {
-  const start = Math.max(0, player.index - 3);
-  return player.queue.slice(start, start + 80).map((track, offset) => ({ track, index: start + offset }));
-});
-const queueTracks=computed(()=>visibleQueue.value.map(item=>item.track));
-function queueIndex(track:Track,index:number){const item=visibleQueue.value[index];return item?.track.id===track.id?item.index:player.queue.findIndex(t=>t.id===track.id);}
+const list = ref<QVirtualScroll>();
+watch(list, (view, _, cleanup) => {
+  if (!view) return;
+  const observer = new ResizeObserver(() => {
+    if (player.index >= 0) view.scrollTo(player.index, 'center');
+  });
+  observer.observe(view.$el);
+  cleanup(() => observer.disconnect());
+}, { flush: 'post' });
+watch(() => player.index, index => {
+  if (index >= 0) list.value?.scrollTo(index, 'center');
+}, { flush: 'post' });
+
 function play(index: number) {
-  if(index<0)return;
+  if (!player.queue[index]) return;
   if (index === player.index) { void player.toggle(); return; }
   player.index = index;
   void player.loadCurrent();

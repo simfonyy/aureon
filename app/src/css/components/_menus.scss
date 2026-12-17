@@ -33,17 +33,19 @@
 }
 
 .q-menu.menu {
-  background: #141414;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(18px);
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: 0 16px 44px -10px var(--shadow-strong);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .menu-body {
-  padding: 4px;
-  min-width: 178px;
-  max-width: 260px;
+  padding: 6px;
+  min-width: 190px;
+  max-width: min(310px, 94vw);
   overflow-x: hidden;
 }
 
@@ -51,12 +53,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 7px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--row-radius);
   font-size: 12px;
-  line-height: 1;
-  color: var(--fg-dim);
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--fg) 88%, transparent);
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -66,7 +68,7 @@
   svg {
     width: 15px;
     height: 15px;
-    color: var(--fg-faint);
+    color: var(--fg-dim);
     flex: none;
     transition: color 0.1s ease;
   }
@@ -116,10 +118,7 @@
   min-width: 0;
 }
 
-.q-menu.menu {
-  background: rgba(28, 28, 32, 0.9);
-  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(1.35);
-}
+
 
 .account {
   width: auto;
@@ -249,9 +248,8 @@
 
 .q-menu.menu {
   border-radius: var(--radius) !important;
-  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
   overflow-x: hidden;
-  max-width: 268px;
+  max-width: min(310px, 96vw);
 }
 
 .menu-item.disabled {

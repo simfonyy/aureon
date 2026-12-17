@@ -18,6 +18,7 @@ async function fullscreenFixture(query = async () => true) {
     onMounted() {},
     onBeforeUnmount: fn => { fixture.unmount = fn; },
     usePlayerStore: () => player,
+    useCoverPalette: () => ({ style: {} }),
     useUiStore: () => ({ settings: { musicVideoBackground: false } }),
     Notify: { create() {} },
     largeCoverUrl: value => value || '',
@@ -43,8 +44,21 @@ async function fullscreenFixture(query = async () => true) {
   const { harness } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
   const openWatcher = watches.find(watch => typeof watch.get() === 'boolean');
   const open = value => { player.fullscreen = value; openWatcher.callback(value); };
-  return { fixture, harness, nativeCalls, open };
+  return { fixture, harness, nativeCalls, open, player };
 }
+
+test('switching to lyrics keeps native fullscreen until both views close', async () => {
+  const { fixture, harness, nativeCalls, open, player } = await fullscreenFixture();
+  harness.native.value = true;
+  player.showLyrics = true;
+  open(false);
+  assert.deepEqual(nativeCalls, []);
+  const lyrics = fixture.watches.find(watch => watch.get() === true);
+  player.showLyrics = false;
+  lyrics.callback(false);
+  assert.deepEqual(nativeCalls, [false]);
+  fixture.unmount();
+});
 
 test('reopening the big player cancels the previous delayed native fullscreen exit', async () => {
   const { fixture, harness, nativeCalls, open } = await fullscreenFixture();

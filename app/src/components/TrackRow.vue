@@ -31,15 +31,13 @@
       <Icon v-if="selected" name="check" :size="13" />
     </button>
 
-    <div style="width: 20px; text-align: center; flex: 0 0 auto">
-      <div v-if="showIndex" class="num faint t-13">{{ index + 1 }}</div>
-      <div class="num-play" @click.stop="onPlayClick">
-        <Icon
-          :name="isCurrent && player.isPlaying ? 'pause' : 'play'"
-          :size="16"
-        />
-      </div>
-    </div>
+    <button type="button" class="row-start"
+      :aria-label="(isCurrent && player.isPlaying ? 'Пауза, ' : 'Включить ') + displayTitle"
+      @dblclick.stop @click.stop="onPlayClick">
+      <span v-if="isCurrent && player.isPlaying" class="playing-bars" aria-hidden="true"><i /><i /><i /></span>
+      <span v-else-if="showIndex" class="num">{{ index + 1 }}</span>
+      <Icon :name="isCurrent && player.isPlaying ? 'pause' : 'play'" class="num-play" :size="16" />
+    </button>
 
     <div v-if="showCover" class="cover" style="width: 38px; height: 38px">
       <img
@@ -53,7 +51,7 @@
 
     <div class="col" style="min-width: 0">
       <div class="row-track-title">
-        <span class="ellipsis t-13 w-500">{{ displayTitle }}</span>
+        <span class="ellipsis t-13 w-500" :title="displayTitle">{{ displayTitle }}</span>
         <AiTag :show="isAi" />
         <MusicClipButton :track="track" />
 
@@ -69,22 +67,13 @@
           <q-tooltip>Отмечен как «Не нравится»</q-tooltip>
         </div>
 
-        <div class="icon-btn xs row-track-dots" @click.stop>
-          <Icon name="moreH" :size="15" />
-          <q-tooltip>Действия с треком</q-tooltip>
-          <TrackMenu
-            :track="track"
-            :playlist-kind="playlistKind"
-            @remove="emit('remove')"
-          />
-        </div>
       </div>
       <div class="dim t-12 ellipsis">
         <ArtistsLine :artists="track.artists" />
       </div>
     </div>
 
-    <div v-if="showAlbum" class="dim t-12 ellipsis gt-sm" style="width: 190px">
+    <div v-if="showAlbum" class="track-album dim t-12 ellipsis gt-sm">
       <span
         v-if="track.album_id"
         class="link"
@@ -95,31 +84,19 @@
       <span v-else>{{ track.album_title }}</span>
     </div>
 
-    <div class="actions">
-      <div v-if="reorderable" class="icon-btn sm" @click.stop="emit('remove')">
-        <Icon name="trash" :size="17" />
+    <div class="actions" @dblclick.stop>
+      <button v-if="reorderable" type="button" class="icon-btn icon-sm remove" aria-label="Удалить из плейлиста" @click.stop="emit('remove')">
+        <Icon name="trash" :size="16" />
         <q-tooltip>Удалить из плейлиста</q-tooltip>
-      </div>
-
-      <div
-        class="icon-btn sm"
-        :class="{ on: isLiked }"
-        @click.stop="library.toggleLike(track)"
-      >
-        <Icon :name="isLiked ? 'heartFilled' : 'heart'" :size="17" />
-        <q-tooltip>{{
-          isLiked ? "Убрать из «Мне нравится»" : "Нравится"
-        }}</q-tooltip>
-      </div>
-
-      <div class="icon-btn sm" @click.stop>
-        <Icon name="moreH" :size="17" />
-        <TrackMenu
-          :track="track"
-          :playlist-kind="playlistKind"
-          @remove="emit('remove')"
-        />
-      </div>
+      </button>
+      <button type="button" class="icon-btn icon-sm rate" :class="{ on: isLiked }" :aria-pressed="isLiked"
+        :aria-label="isLiked ? 'Убрать из «Мне нравится»' : 'Нравится'" @click.stop="library.toggleLike(track)">
+        <Icon :name="isLiked ? 'heartFilled' : 'heart'" :size="16" />
+      </button>
+      <button type="button" class="icon-btn icon-sm" :aria-label="'Действия с треком ' + displayTitle" @click.stop>
+        <Icon name="moreH" :size="16" />
+        <TrackMenu :track="track" :playlist-kind="playlistKind" @remove="emit('remove')" />
+      </button>
     </div>
 
     <div class="faint t-12 duration">

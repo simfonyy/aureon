@@ -2,6 +2,16 @@ const PREFIX = "mashiro.cache.";
 const MEMORY_LIMIT = 8;
 const MEMORY = new Map<string, unknown>();
 
+export function libraryCacheKeys(uid: number | null | undefined) {
+  const owner = uid ?? 'current';
+  return {
+    playlists: `home.playlists.${owner}`,
+    wheel: `home.wheel.${owner}`,
+    liked: `liked.tracks.${owner}`,
+    tracks: (kind: number | string) => `playlist.${owner}.${kind}`,
+  };
+}
+
 function remember(key: string, data: unknown): void {
   MEMORY.delete(key);
   MEMORY.set(key, data);

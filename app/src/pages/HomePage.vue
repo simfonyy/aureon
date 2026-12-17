@@ -1,7 +1,7 @@
 <template>
   <q-page class="home-page">
     <q-scroll-area class="home-scroll">
-      <div class="home-content">
+      <div class="home-content" @pointerover="lightCover">
         <header v-if="!phoneLayout" class="home-topline">
           <h1>{{ greeting }}</h1>
           <button class="home-library-link" type="button" @click="router.push('/library')">
@@ -11,12 +11,18 @@
 
         <HomeWaveFeature v-if="!phoneLayout" />
         <HomeDiscovery :featured="phoneLayout" :select-leads="selectLeadReleases" :favorite-artists="favoriteArtists">
-          <template #lead="{ releases, playAlbum, loadingAlbum }">
-            <HomeSpotlight :releases="releases" :loading-album="loadingAlbum" @play="playAlbum" />
+          <template #lead="{ releases, playAlbum, loadingAlbum, empty }">
+            <HomeSpotlight :releases="releases" :loading-album="loadingAlbum" @play="playAlbum">
+              <LibraryHint v-if="empty && !loading && !visiblePlaylists.length && !wheel.length" icon="note"
+                heading="Подборок пока нет" description="Найди трек в Яндекс Музыке или открой музыку с компьютера.">
+                <router-link class="btn" to="/search"><Icon name="search" :size="15" />Поиск</router-link>
+                <button class="btn" type="button" @click="tools.open = 'library'">Локальная музыка</button>
+              </LibraryHint>
+            </HomeSpotlight>
           </template>
           <div :class="phoneLayout ? 'home-shortcuts-phone' : 'home-shortcuts'">
           <button
-            v-if="player.current && player.pendingResume && (phoneLayout || !recent.items.some(row => row.session?.queue[row.session.index]?.id === player.current?.id))"
+            v-if="phoneLayout && player.current && player.pendingResume"
             class="home-resume"
             type="button"
             :disabled="player.loading"
@@ -154,14 +160,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+function lightCover(event: PointerEvent) {
+  if (event.pointerType === 'touch' || !(event.target instanceof Element)) return;
+  const card = event.target.closest<HTMLElement>('.home-card-art, .sleeve, .recent-grid > button');
+  if (!card || (event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) return;
+  const box = card.getBoundingClientRect();
+  card.style.setProperty('--light-x', `${event.clientX - box.x}px`);
+  card.style.setProperty('--light-y', `${event.clientY - box.y}px`);
+}
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { api } from "@/api/client";
 import type { DiscoveryAlbum, Playlist, Track, WheelItem } from "@/api/types";
 import Icon from "@/components/Icon.vue";
+import LibraryHint from "@/components/library/LibraryHint.vue";
+import { useWorkspaceToolsStore } from "@/stores/workspaceTools";
 import HomeWaveFeature from "@/components/home/HomeWaveFeature.vue";
-import { useRecentMusicStore } from '@/stores/recentMusic';
 import HomeSpotlight from "@/components/home/HomeSpotlight.vue";
 import HomeQuickLaunch from "@/components/home/HomeQuickLaunch.vue";
 import HomeDiscovery from "@/components/home/HomeDiscovery.vue";
@@ -171,7 +186,7 @@ import HomePlayingBadge from "@/components/home/HomePlayingBadge.vue";
 import { beginAlbumCoverTransition, arriveHomeAlbumCoverTransition } from "@/lib/albumCoverTransition";
 import { artistNames, formatDuration, plural } from "@/lib/format";
 import { askConfirm, askText } from "@/lib/dialogs";
-import { readCache, swr, writeCache } from "@/lib/cache";
+import { libraryCacheKeys, readCache, swr, writeCache } from "@/lib/cache";
 import { useStatsStore } from "@/stores/stats";
 import { useAuthStore } from "@/stores/auth";
 import { useLibraryStore } from "@/stores/library";
@@ -180,11 +195,12 @@ import { musicTrackId } from "@/lib/musicClips";
 import { phoneLayout } from "@/lib/phoneLayout";
 
 const router = useRouter();
+const tools = useWorkspaceToolsStore();
 const player = usePlayerStore();
 const library = useLibraryStore();
 const stats = useStatsStore();
 const knownArtists = computed(() => {
-  const ids = new Set(stats.events.filter(event => event.seconds >= 20).map(event => event.artistId));
+  const ids = new Set(stats.countedEvents.map(event => event.artistId));
   const names = new Set(library.likedAlbums.flatMap(album => (album.artists || "").toLowerCase().split(", ")).filter(Boolean));
   const liked = new Set(library.likedIds);
   for (const track of player.queue) {
@@ -202,10 +218,9 @@ function selectLeadReleases(albums: DiscoveryAlbum[]) {
   return albums.filter(familiar).slice(0, 4);
 }
 
-const recent = useRecentMusicStore();
 const playlists = ref<Playlist[]>([]);
 const wheel = ref<WheelItem[]>([]);
-const loading = ref(false);
+const loading = ref(true);
 
 const visiblePlaylists = computed(() =>
   playlists.value.filter((pl) => !library.isHidden(pl.kind)),
@@ -220,6 +235,8 @@ const picks = computed(() =>
 );
 
 const auth = useAuthStore();
+const accountUid = auth.profile?.uid;
+const cacheKeys = libraryCacheKeys(accountUid);
 const likedTracks = ref<Track[]>([]);
 watch(() => auth.profile?.uid, (uid, _, onCleanup) => {
   likedTracks.value = [];
@@ -263,32 +280,44 @@ function openWave() {
   void router.push("/wave");
 }
 
+let disposed = false;
+onBeforeUnmount(() => { disposed = true; });
+function reserveSelection() {
+  const valid = player.reservePlayback();
+  const user = auth.profile?.uid;
+  return () => !disposed && valid() && user === auth.profile?.uid;
+}
+
 async function playPlaylist(pl: Playlist) {
+  const current = reserveSelection();
   try {
     const tracks =
-      readCache<Track[]>(`playlist.${pl.kind}`) ??
+      readCache<Track[]>(cacheKeys.tracks(pl.kind)) ??
       (await api.playlistTracks(pl.kind));
+    if (!current()) return;
     if (!tracks.length) {
       Notify.create({ message: "Плейлист пуст" });
       return;
     }
     await player.playQueue(tracks, 0, { playlist: pl });
   } catch {
-    Notify.create({ message: "Не удалось загрузить плейлист" });
+    if (current()) Notify.create({ message: "Не удалось загрузить плейлист" });
   }
 }
 
 async function playPick(item: WheelItem) {
   if (item.kind === "album") {
+    const current = reserveSelection();
     try {
       const album = await api.album(item.id);
+      if (!current()) return;
       if (!album.tracks.length) {
         Notify.create({ message: "В альбоме нет доступных треков" });
         return;
       }
       await player.playQueue(album.tracks, 0);
     } catch {
-      Notify.create({ message: "Не удалось загрузить альбом" });
+      if (current()) Notify.create({ message: "Не удалось загрузить альбом" });
     }
     return;
   }
@@ -318,7 +347,7 @@ function openPick(item: WheelItem, event?: Event) {
 }
 
 function syncCache() {
-  writeCache("home.playlists", playlists.value);
+  writeCache(cacheKeys.playlists, playlists.value);
 }
 
 async function rename(pl: Playlist) {
@@ -349,27 +378,14 @@ async function removePlaylist(pl: Playlist) {
 }
 
 onMounted(() => {
-  playlists.value = readCache<Playlist[]>("home.playlists") ?? [];
-  wheel.value = readCache<WheelItem[]>("home.wheel") ?? [];
+  playlists.value = readCache<Playlist[]>(cacheKeys.playlists) ?? [];
+  wheel.value = readCache<WheelItem[]>(cacheKeys.wheel) ?? [];
   void nextTick(arriveHomeAlbumCoverTransition);
   loading.value = !playlists.value.length && !wheel.value.length;
 
-  void swr<Playlist[]>("home.playlists", () => api.playlists(), {
-    onData: (data) => {
-      playlists.value = data;
-    },
-    onSettled: () => {
-      loading.value = false;
-    },
-  });
-
-  void swr<WheelItem[]>("home.wheel", () => api.wheel(), {
-    onData: (data) => {
-      wheel.value = data;
-    },
-    onSettled: () => {
-      loading.value = false;
-    },
-  });
+  void Promise.all([
+    swr<Playlist[]>(cacheKeys.playlists, () => library.requestPlaylists(), { onData: data => { playlists.value = data; } }),
+    swr<WheelItem[]>(cacheKeys.wheel, () => api.wheel(), { onData: data => { wheel.value = data; } }),
+  ]).finally(() => { loading.value = false; });
 });
 </script>

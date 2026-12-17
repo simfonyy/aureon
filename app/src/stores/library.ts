@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import type { AlbumPage, Playlist, Track } from "@/api/types";
 import { askText } from "@/lib/dialogs";
 import { musicTrackId } from "@/lib/musicClips";
-import { readCache, writeCache } from "@/lib/cache";
+import { libraryCacheKeys, readCache, writeCache } from "@/lib/cache";
 import { useAuthStore } from "./auth";
 
 export interface LikedAlbum {
@@ -103,6 +103,10 @@ function notifyError(e: unknown, fallback: string) {
   });
 }
 
+type AccountRequest<T> = { uid: number | null; request: Promise<T> };
+const playlistRequests = new WeakMap<object, AccountRequest<Playlist[]>>();
+const accountRequests = new WeakMap<object, AccountRequest<void>>();
+
 export const useLibraryStore = defineStore("library", {
   state: (): LibraryState => ({
     libraryUid: null,
@@ -124,8 +128,14 @@ export const useLibraryStore = defineStore("library", {
   }),
 
   getters: {
-    liked: (s) => (id: string) => s.likedIds.includes(ratingId(id)),
-    disliked: (s) => (id: string) => s.dislikedIds.includes(ratingId(String(id))),
+    liked: (s) => {
+      const ids = new Set(s.likedIds);
+      return (id: string) => ids.has(ratingId(id));
+    },
+    disliked: (s) => {
+      const ids = new Set(s.dislikedIds);
+      return (id: string) => ids.has(ratingId(String(id)));
+    },
     inPlaylist: (s) => (kind: number, trackId: string) =>
       (s.membership[Number(kind)] || []).includes(String(trackId)),
     playlistsWithTrack: (s) => (trackId: string) =>
@@ -159,10 +169,34 @@ export const useLibraryStore = defineStore("library", {
   },
 
   actions: {
+    async requestPlaylists(): Promise<Playlist[]> {
+      const uid = useAuthStore().profile?.uid ?? null;
+      const pending = playlistRequests.get(this);
+      if (pending && pending.uid === uid) return pending.request;
+      const request = api.playlists();
+      playlistRequests.set(this, { uid, request });
+      try {
+        return await request;
+      } finally {
+        if (playlistRequests.get(this)?.request === request) playlistRequests.delete(this);
+      }
+    },
+
     async init() {
+      const uid = useAuthStore().profile?.uid ?? null;
+      const pending = accountRequests.get(this);
+      if (pending && pending.uid === uid) return pending.request;
+      const request = this.loadAccount(uid);
+      accountRequests.set(this, { uid, request });
+      try {
+        await request;
+      } finally {
+        if (accountRequests.get(this)?.request === request) accountRequests.delete(this);
+      }
+    },
+
+    async loadAccount(uid: number | null) {
       const auth = useAuthStore();
-      const uid = auth.profile?.uid ?? null;
-      if (this.loading && this.libraryUid === uid) return;
       const request = ++this.libraryRequest;
       if (this.libraryUid !== uid) {
         this.libraryUid = uid;
@@ -170,7 +204,7 @@ export const useLibraryStore = defineStore("library", {
         const local = readLocalRatings();
         this.likedIds = [...(Array.isArray(saved?.liked) ? saved.liked : []), ...local.liked];
         this.dislikedIds = [...(Array.isArray(saved?.disliked) ? saved.disliked : []), ...local.disliked];
-        this.playlists = [];
+        this.playlists = uid ? readCache<Playlist[]>(libraryCacheKeys(uid).playlists) ?? [] : [];
         this.membership = {};
         this.membershipAt = 0;
       }
@@ -178,7 +212,7 @@ export const useLibraryStore = defineStore("library", {
       this.changedRatings = {};
       try {
         const [liked, disliked, playlists] = await Promise.allSettled([
-          api.likedIds(), api.dislikedIds(), api.playlists(),
+          api.likedIds(), api.dislikedIds(), this.requestPlaylists(),
         ]);
         if (request !== this.libraryRequest || uid !== (auth.profile?.uid ?? null)) return;
         const local = readLocalRatings();
@@ -193,7 +227,10 @@ export const useLibraryStore = defineStore("library", {
         if (liked.status === "fulfilled") this.likedIds = merge(liked.value, "liked");
         if (disliked.status === "fulfilled") this.dislikedIds = merge(disliked.value, "disliked");
         if (liked.status === "fulfilled" || disliked.status === "fulfilled") this.cacheRatings();
-        if (playlists.status === "fulfilled") this.playlists = playlists.value;
+        if (playlists.status === "fulfilled") {
+          this.playlists = playlists.value;
+          if (uid) writeCache(libraryCacheKeys(uid).playlists, playlists.value);
+        }
       } finally {
         if (request === this.libraryRequest) this.loading = false;
       }
@@ -320,7 +357,12 @@ export const useLibraryStore = defineStore("library", {
     },
 
     async refreshPlaylists() {
-      this.playlists = await api.playlists().catch(() => this.playlists);
+      const auth = useAuthStore();
+      const uid = auth.profile?.uid;
+      const data = await this.requestPlaylists().catch(() => null);
+      if (!data || uid !== auth.profile?.uid) return;
+      this.playlists = data;
+      if (uid) writeCache(libraryCacheKeys(uid).playlists, data);
     },
 
     async createPlaylist(title: string, isPublic = false) {

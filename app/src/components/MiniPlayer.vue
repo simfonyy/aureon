@@ -319,7 +319,7 @@ const isLiked = computed(() =>
 
 const quiet = computed(() => !props.preview && ui.settings.miniHoverControls && player.isPlaying);
 const vizCanvas = ref<HTMLCanvasElement | null>(null);
-useVisualizer(vizCanvas, () => ui.settings.miniVisualizer, { bars: 56, accent: () => palette.value?.accent });
+useVisualizer(vizCanvas, () => ui.settings.miniVisualizer && ui.settings.animations, { bars: 56, accent: () => palette.value?.accent });
 
 const rootStyle = computed(() => ({
   "--mini-h": props.preview ? `${ui.settings.miniHeight}px` : "100vh",

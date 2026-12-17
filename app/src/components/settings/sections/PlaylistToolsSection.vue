@@ -1,13 +1,9 @@
 <template>
   <section id="settings-playlists" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Плейлисты</h2>
-      <p>Экспорт в текст или CSV и импорт обратно по названиям.</p>
-    </div>
-
-    <div class="setting-row column" style="gap: 10px; align-items: stretch">
-      <div class="row items-center wrap" style="gap: 8px">
-        <select v-model="exportKind" class="field" style="min-width: 220px">
+    <h3 class="setting-heading">Экспорт плейлиста</h3>
+    <div class="setting-row setting-row-column">
+      <div class="playlist-actions">
+        <select v-model="exportKind" class="field" aria-label="Выбор плейлиста">
           <option value="all">Все плейлисты</option>
           <option value="liked">Мне нравится</option>
           <option
@@ -19,7 +15,7 @@
           </option>
         </select>
 
-        <select v-model="format" class="field" style="min-width: 140px">
+        <select v-model="format" class="field" aria-label="Формат экспорта">
           <option value="txt">Текст (.txt)</option>
           <option value="csv">Таблица (.csv)</option>
         </select>
@@ -29,19 +25,16 @@
         </button>
       </div>
 
-      <div v-if="exportPath" class="faint t-12">Файл: {{ exportPath }}</div>
+      <div v-if="exportPath" class="faint t-12">{{ exportPath }}</div>
     </div>
 
-    <div class="settings-group-head" style="margin-top: 18px">
-      <h2 class="t-14">Импорт</h2>
-      <p>
-        Одна строка - один трек в виде «Исполнитель - Название». Можно вставить
-        текст или выбрать файл.
-      </p>
+    <div class="settings-subgroup-head">
+      <h3>Импорт плейлиста</h3>
+      <p>Выбери файл или вставь список. Каждый трек с новой строки в формате «Исполнитель - Название».</p>
     </div>
 
-    <div class="setting-row column" style="gap: 10px; align-items: stretch">
-      <div class="row items-center wrap" style="gap: 8px">
+    <div class="setting-row setting-row-column">
+      <div class="playlist-actions">
         <button class="btn" :disabled="busy" @click="pickFile">
           <Icon name="upload" :size="15" />
           <span>Выбрать файл…</span>
@@ -60,13 +53,14 @@
         v-model="importText"
         class="field import-area"
         rows="6"
-        placeholder="Макан - Бомба&#10;ЕГОР КРИД - Malo"
+        aria-label="Треки для импорта"
+        placeholder="Исполнитель - Название"
       />
 
-      <div class="row items-center wrap" style="gap: 8px">
-        <select v-model="targetKind" class="field" style="min-width: 220px">
+      <div class="playlist-actions">
+        <select v-model="targetKind" class="field" aria-label="Куда добавить треки">
           <option value="">Куда добавить…</option>
-          <option value="__new__">➕ Новый плейлист…</option>
+          <option value="__new__">Новый плейлист…</option>
           <option
             v-for="pl in library.playlists"
             :key="pl.kind"
@@ -85,7 +79,7 @@
       </div>
 
       <div v-if="missed.length" class="faint t-12">
-        Не нашлось ({{ missed.length }}): {{ missed.slice(0, 8).join("; ") }}
+        Не нашлось ({{ missed.length }}) {{ missed.slice(0, 8).join("; ") }}
       </div>
     </div>
   </section>
@@ -296,3 +290,28 @@ async function runImport() {
   }
 }
 </script>
+
+<style scoped>
+.playlist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.playlist-actions select { flex: 1 1 138px; width: 0; }
+.playlist-actions select:first-child { flex-basis: 200px; }
+.settings-subgroup-head { margin-top: 24px; }
+.import-area {
+  width: 100%;
+  padding: 14px;
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--fg);
+  background: var(--pref-tint);
+  border-radius: var(--pref-corner);
+  border: 1px solid var(--line);
+  line-height: 1.6;
+  resize: vertical;
+}
+.faint { overflow-wrap: anywhere; }
+</style>

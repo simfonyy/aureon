@@ -6,14 +6,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { createWaveSphere, type WaveSurfaceMotion } from './waveSphere';
-import { createBassResponse, createWaveInput, follow, waveBand } from './waveDynamics';
+import { createBassResponse, createWaveDrag, createWaveInput, follow, waveBand } from './waveDynamics';
+import { trackShape, type WaveColors } from './waveLight';
 import { useUiStore } from '@/stores/ui';
 import { audio, frequencyDecibels, audioSampleRate, currentLevel } from '@/lib/audio';
 
-const props = defineProps<{ animated: boolean; playing: boolean; paused?: boolean }>();
+const props = defineProps<{
+  animated: boolean;
+  playing: boolean;
+  paused?: boolean;
+  suspended?: boolean;
+  palette?: WaveColors;
+  track?: string;
+}>();
 const ui = useUiStore();
 const fallback = ref(false);
-const colors = computed(() => [ui.settings.waveEdgeColor, ui.settings.waveFoldColor, ui.settings.waveCoreColor]);
+const colors = computed<WaveColors>(() => props.palette ?? [ui.settings.waveEdgeColor, ui.settings.waveFoldColor, ui.settings.waveCoreColor]);
 const fallbackStyle = computed(() => fallback.value ? {
   '--wave-dye': `radial-gradient(ellipse at 37% 29%, #fff7e7 0%, ${colors.value[2]} 9%, ${colors.value[1]} 36%, ${colors.value[0]} 64%, #211732 88%)`,
 } : undefined);
@@ -69,6 +77,10 @@ function audioAxis(start: number, stride: number, stiffness: number, hold: numbe
 
 onMounted(() => {
   const canvas = surface.value!;
+  const host = canvas.closest<HTMLElement>('[data-wave-interactive]') ?? canvas.parentElement;
+  const drag = createWaveDrag();
+  let targetShape = trackShape(props.track ?? '');
+  let grip: { id: number; x: number; y: number } | null = null;
   let sphere = createWaveSphere(canvas);
   fallback.value = !sphere;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,8 +92,13 @@ onMounted(() => {
   const displacement: Vector3 = [0, 0, 0];
   const velocity: Vector3 = [0, 0, 0];
   const touchOffset: Vector3 = [0, 0, 0];
+  const pointer: Vector3 = [0, 0, 0];
+  const aim: Vector3 = [0, 0, 0];
+  let pendingPointer: PointerEvent | null = null;
   const motion: WaveSurfaceMotion = {
-    pressureAxis: pressure.direction, foldAxis: folds.direction, touchOffset,
+    shape: [...targetShape],
+    tug: drag.offset, afterglow: 0, sway: 0,
+    pressureAxis: pressure.direction, foldAxis: folds.direction, touchOffset, pointer,
     phase: 0, bass: 0, mid: 0, high: 0, kick: 0, impact: 0, foldMix: 0, glint: 0, glintPhase: 0,
     pauseMix: props.paused ? 1 : 0, spread: 0,
   };
@@ -97,14 +114,14 @@ onMounted(() => {
   let cssWidth = canvas.clientWidth;
   let cssHeight = canvas.clientHeight;
 
-  function paint() {
-    if (!sphere) return;
-    const density = Math.min(window.devicePixelRatio || 1, 900 / Math.max(1, cssWidth, cssHeight));
+  function paint(dt = 0) {
+    if (!sphere || !visible || document.hidden || props.suspended) return;
+    const density = Math.min(window.devicePixelRatio || 1, Math.sqrt(520000 / Math.max(1, cssWidth * cssHeight)));
     const width = Math.max(1, Math.round(cssWidth * density));
     const height = Math.max(1, Math.round(cssHeight * density));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    sphere.draw(motion);
+    sphere.draw(motion, dt);
   }
 
   function advanceTouch(dt: number) {
@@ -141,10 +158,25 @@ onMounted(() => {
       return;
     }
     const target = props.paused ? 1 : 0;
-    const interval = 1000 / (props.playing || touching || motion.pauseMix !== target ? 60 : 30);
+    const active = props.playing || touching || grip || pendingPointer || pointer[2] > .01 || motion.pauseMix !== target;
+    const interval = 1000 / (active ? 60 : 30);
     nextPaint = Math.max(now, Math.min(nextPaint + interval, now + interval));
     const dt = Math.min(Math.max(0, now - previous), 40) / 1000;
     previous = now;
+    drag.update(dt);
+    const blendShape = -Math.expm1(-dt * 3.1);
+    for (let i = 0; i < 2; i++) motion.shape[i] += (targetShape[i] - motion.shape[i]) * blendShape;
+    if (pendingPointer) {
+      const { x, y } = relativePoint(pendingPointer);
+      pendingPointer = null;
+      const d = Math.hypot(x, y);
+      aim[0] = x / Math.max(1, d);
+      aim[1] = y / Math.max(1, d);
+      aim[2] = Math.min(1, Math.max(0, (1.62 - d) * 1.65));
+    }
+    for (let i = 0; i < 3; i++) {
+      pointer[i] = follow(pointer[i], props.paused ? 0 : aim[i], dt, .12, i === 2 ? .26 : .12);
+    }
     const decay = Math.exp(-8 * dt);
     const distance = motion.pauseMix - target;
     const travel = (pauseVelocity + 8 * distance) * dt;
@@ -166,6 +198,8 @@ onMounted(() => {
     pressure.update(bass, onset, dt, pace);
     folds.update(body, Math.max(0, body - bodyFloor), dt, pace);
     motion.kick = kick;
+    motion.afterglow = bassResponse.afterglow;
+    motion.sway = bassResponse.sway;
     bodyFloor = follow(bodyFloor, body, dt, .32, .22);
     const openness = Math.min(1, bass * (.33 + .60 * pace) + .40 * kick);
     const trebleAttack = Math.max(0, high - trebleFloor - .012);
@@ -189,16 +223,23 @@ onMounted(() => {
     const total = breathScore + twistScore + driftScore;
     const blend = -Math.expm1(-dt / .72);
     motion.foldMix += (twistScore / total - motion.foldMix) * blend;
-    motion.phase += dt * (.15 + .25 * motion.mid + pace * (1.20 + .50 * motion.bass) + .38 * kick);
-    paint();
+    motion.phase += dt * (.42 + .25 * motion.mid + pace * (1.20 + .50 * motion.bass) + .38 * kick + .36 * pointer[2]);
+    paint(dt);
     if (!props.paused || motion.pauseMix < 1) animationFrame = requestAnimationFrame(frame);
   }
 
   function sync() {
-    if (!visible || document.hidden || !sphere || !props.animated || reduced.matches) {
+    if (props.paused) release();
+    if (!visible || document.hidden || !sphere || props.suspended || !props.animated || reduced.matches) {
       cancelAnimationFrame(animationFrame);
       animationFrame = 0;
-      if (!visible || document.hidden || !sphere) return;
+      release();
+      drag.reset();
+      motion.shape[0] = targetShape[0];
+      motion.shape[1] = targetShape[1];
+      leave();
+      pointer.fill(0);
+      if (!visible || document.hidden || !sphere || props.suspended) return;
       motion.pauseMix = props.paused ? 1 : 0;
       pauseVelocity = 0;
       resetTouch();
@@ -225,7 +266,7 @@ onMounted(() => {
   function resize() {
     cssWidth = canvas.clientWidth;
     cssHeight = canvas.clientHeight;
-    paint();
+    if (!animationFrame) paint();
   }
   let density = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
   function densityChanged() {
@@ -251,15 +292,51 @@ onMounted(() => {
   }
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
-  const stopPalette = watch(colors, values => { sphere?.colors(values); paint(); }, { immediate: true });
-  const stop = watch(() => [props.animated, props.playing, props.paused], sync, { immediate: true });
-  function touch(event: PointerEvent) {
-    if (!sphere || props.paused || !props.animated || reduced.matches || event.button !== 0) return;
+  const stopPalette = watch(colors, values => {
+    sphere?.colors(values, !!animationFrame && !props.paused);
+    if (!animationFrame) paint();
+  }, { immediate: true });
+  const stopShape = watch(() => props.track, id => { targetShape = trackShape(id ?? ''); sync(); });
+  const stop = watch(() => [props.animated, props.playing, props.paused, props.suspended], sync, { immediate: true });
+  function relativePoint(event: PointerEvent) {
     const bounds = canvas.getBoundingClientRect();
     const radius = Math.max(1, Math.min(bounds.width, bounds.height) * .35);
-    const x = (event.clientX - bounds.left - bounds.width / 2) / radius;
+    const x = (event.clientX - bounds.left - bounds.width / 2) / (radius * 1.2);
     const y = (bounds.top + bounds.height / 2 - event.clientY) / radius;
+    return { x, y };
+  }
+  function hover(event: PointerEvent) {
+    if (props.paused || !animationFrame || !event.isPrimary) return;
+    if (grip?.id === event.pointerId) {
+      const dx = event.clientX - grip.x, dy = grip.y - event.clientY;
+      if (dx * dx + dy * dy > 36) {
+        if (!host?.hasAttribute('data-pulling')) host?.setAttribute('data-pulling', '');
+        const radius = Math.max(1, Math.min(cssWidth, cssHeight) * .35);
+        drag.pull(dx / radius, dy / radius);
+      } else drag.pull(0, 0);
+    } else if (event.pointerType === 'touch') return;
+    pendingPointer = event;
+  }
+  function leave() { pendingPointer = null; aim.fill(0); }
+  function release(event?: PointerEvent) {
+    if (!grip || (event && event.pointerId !== grip.id)) return;
+    const id = grip.id;
+    grip = null;
+    drag.release();
+    host?.removeAttribute('data-pulling');
+    if (host?.hasPointerCapture(id)) host.releasePointerCapture(id);
+    if (event?.pointerType === 'touch') leave();
+  }
+  function touch(event: PointerEvent) {
+    if (!sphere || props.paused || !props.animated || reduced.matches || !event.isPrimary || event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest('a, button')) return;
+    const { x, y } = relativePoint(event);
     const distance = Math.hypot(x, y);
+    if (distance > 1.26) return;
+    if (host?.hasAttribute('data-wave-interactive')) {
+      host.setPointerCapture(event.pointerId);
+      grip = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
     const rim = Math.max(1, distance / .985);
     const z = Math.sqrt(1 - Math.min(distance, .985) ** 2);
     const compression = Math.max(0, (displacement[0] * x + displacement[1] * y) / rim + displacement[2] * z);
@@ -271,13 +348,27 @@ onMounted(() => {
     for (let i = 0; i < 3; i++) velocity[i] /= limit;
     touching = true;
   }
-  const host = canvas.parentElement;
+  const blur = () => { release(); leave(); };
+  window.addEventListener('blur', blur);
+  host?.addEventListener('pointerup', release);
+  host?.addEventListener('pointercancel', release);
+  host?.addEventListener('lostpointercapture', release);
   host?.addEventListener('pointerdown', touch);
+  host?.addEventListener('pointermove', hover, { passive: true });
+  host?.addEventListener('pointerleave', leave);
   dispose = () => {
+    release();
+    window.removeEventListener('blur', blur);
+    host?.removeEventListener('pointerup', release);
+    host?.removeEventListener('pointercancel', release);
+    host?.removeEventListener('lostpointercapture', release);
     host?.removeEventListener('pointerdown', touch);
+    host?.removeEventListener('pointermove', hover);
+    host?.removeEventListener('pointerleave', leave);
     canvas.removeEventListener('webglcontextlost', lost);
     canvas.removeEventListener('webglcontextrestored', restored);
     sphere?.dispose();
+    stopShape();
     stopPalette();
     stop();
     observer.disconnect();
@@ -297,7 +388,7 @@ onUnmounted(() => dispose?.());
   position: absolute;
   inset: 0;
   margin: auto;
-  width: min(100%, 490px);
+  width: min(100%, 530px);
   height: 96%;
   pointer-events: none;
 }
@@ -307,6 +398,7 @@ onUnmounted(() => dispose?.());
 }
 .wave-still::before { content: ''; position: absolute; inset: 0; border-radius: 49% 51% 46% 54%; background: var(--wave-dye); }
 .wave-still i { display: none; width: 23%; height: 82%; border-radius: 999px; background: var(--wave-dye); }
+.wave-still.paused { transform: translateY(-38%) scale(.5); }
 .wave-still.paused::before { display: none; }
 .wave-still.paused i { display: block; }
 </style>

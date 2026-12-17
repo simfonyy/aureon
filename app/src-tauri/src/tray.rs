@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
 
-pub const TRAY_ID: &str = "mashiro-tray";
+pub const TRAY_ID: &str = "aureon-tray";
 
 pub fn close_to_tray() -> bool {
     CLOSE_TO_TRAY.load(Ordering::Relaxed)

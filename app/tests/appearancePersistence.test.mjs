@@ -29,3 +29,15 @@ test('null or array storage recovers defaults without throwing', () => {
   assert.deepEqual(restoreSettings({ theme: 'black' }, null), { theme: 'black' });
   assert.deepEqual(restoreSettings({ theme: 'black' }, []), { theme: 'black' });
 });
+
+test('retired queue slot stays out of the player, including restored custom layouts', async () => {
+  const file = await readFile(new URL('../src/stores/ui/playerButtons.ts', import.meta.url), 'utf8');
+  const js = ts.transpileModule(file, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const { playerButtonCatalog, playerButtonOrder, defaultPlayerButtonSlots } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  const saved = { queue: 'left', sleep: 'right', lyrics: 'center', mini: 'off' };
+  const slots = restoreSettings(defaultPlayerButtonSlots, saved);
+  assert.deepEqual(slots, { ...defaultPlayerButtonSlots, sleep: 'right', lyrics: 'center', mini: 'off' });
+  assert.equal('queue' in slots, false);
+  assert.deepEqual([...playerButtonOrder].sort(), Object.keys(slots).sort());
+  assert.deepEqual(playerButtonCatalog.map(item => item.id).sort(), Object.keys(slots).sort());
+});

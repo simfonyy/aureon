@@ -30,10 +30,11 @@
               :key="stationKey(item)"
               type="button"
               class="wave-chip"
+              :aria-pressed="isActiveStation(item)"
               :class="{ on: isActiveStation(item) }"
               @click="onChipClick(item)"
             >
-              {{ item.name }}
+              <Icon v-if="isActiveStation(item)" name="wave" :size="15" />{{ item.name }}
             </button>
           </nav>
 
@@ -47,38 +48,32 @@
             <Icon name="chevronRight" :size="15" />
           </button>
         </div>
-        <div class="wave-deck">
+        <div class="wave-deck" :class="{ 'wave-ready': !hasCurrent }">
           <div class="wave-playing">
             <header class="wave-hero">
-              <div class="wave-hero-art">
-                <img
-                  v-if="coverUrl"
-                  :src="coverUrl"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                />
-                <Icon v-else name="wave" :size="26" class="faint" />
-                <TrackMenu
-                  v-if="hasCurrent && player.current"
-                  :context-menu="true"
-                  :track="player.current"
-                />
-              </div>
-
               <div class="wave-hero-body">
-                <h1>{{ hasCurrent ? currentTitle : "Моя волна" }}</h1>
-                <p v-if="hasCurrent" class="wave-hero-sub">
-                  <ArtistsLine
-                    :artists="player.current?.artists ?? []"
-                    :limit="3"
-                  />
-                </p>
-                <p v-else class="wave-hero-sub">Выбери станцию или нажми «Запустить»</p>
+                <div v-if="hasCurrent && player.current" :key="player.current.id" class="wave-current">
+                  <button type="button" class="wave-hero-art" aria-label="Открыть плеер" @click="player.openFullscreen()">
+                    <img v-if="coverUrl" :src="coverUrl" alt="" decoding="async" />
+                    <Icon v-else name="wave" :size="24" />
+                    <TrackMenu context-menu :track="player.current" />
+                  </button>
+                  <div class="wave-caption">
+                    <h1 :title="currentTitle">{{ currentTitle }}</h1>
+                    <p class="wave-hero-sub">
+                      <ArtistsLine :artists="player.current.artists" :limit="3" />
+                    </p>
+                  </div>
+                  <button class="wave-ic" type="button" aria-label="Действия с треком">
+                    <Icon name="more" :size="19" />
+                    <TrackMenu :track="player.current" />
+                  </button>
+                </div>
+                <h1 v-else>Моя волна</h1>
 
                 <div class="wave-hero-row">
-                  <button type="button" class="wave-play" :disabled="player.loading || applying" @click="onPrimary">
-                    <q-spinner v-if="player.loading" size="15px" />
+                  <button type="button" class="wave-play" :aria-busy="waitingForWave && player.playRequested" :disabled="applying && !waitingForWave" @click="onPrimary">
+                    <q-spinner v-if="waitingForWave && player.playRequested" size="15px" />
                     <Icon v-else :name="primaryIcon" :size="16" />
                     <span>{{ primaryLabel }}</span>
                   </button>
@@ -87,10 +82,11 @@
                     <button
                       type="button"
                       class="wave-ic"
-                      title="Нравится"
+                      :title="liked ? 'Убрать лайк' : 'Нравится'"
+                      :aria-pressed="liked"
                       @click="player.like()"
                     >
-                      <Icon name="heart" :size="16" />
+                      <FeedbackHeart :active="liked" :size="19" />
                     </button>
                     <button
                       type="button"
@@ -98,7 +94,7 @@
                       title="Не нравится"
                       @click="player.dislike()"
                     >
-                      <Icon name="heartOff" :size="16" />
+                      <Icon name="heartOff" :size="19" />
                     </button>
                     <button
                       type="button"
@@ -106,7 +102,7 @@
                       title="Следующий"
                       @click="player.next(false)"
                     >
-                      <Icon name="next" :size="16" />
+                      <Icon name="next" :size="19" />
                     </button>
                   </template>
                 </div>
@@ -114,7 +110,7 @@
             </header>
 
             <section v-if="settingsGroups.length" class="wave-settings">
-              <button type="button" class="wave-disclosure" aria-controls="wave-filter-options" :aria-expanded="filtersOpen" @click="toggleFilters"><Icon name="filter" :size="15" /><span>{{ settingsSummary || 'Настроить волну' }}</span><Icon name="chevronDown" :size="14" /></button>
+              <button type="button" class="wave-disclosure" aria-controls="wave-filter-options" :aria-expanded="filtersOpen" @click="toggleFilters"><Icon name="tune" :size="17" /><span>{{ settingsSummary || 'Параметры волны' }}</span><Icon name="chevronDown" :size="14" /></button>
               <div id="wave-filter-options" ref="filtersPanel" class="wave-reveal" :class="{ expanded: filtersOpen }" :inert="!filtersOpen"><div class="wave-reveal-inner">
               <div
                 v-for="group in settingsGroups"
@@ -140,7 +136,7 @@
             </section>
 
           </div>
-          <section class="wave-list">
+          <section v-if="hasCurrent" class="wave-list">
             <h3><button type="button" class="wave-disclosure" aria-controls="wave-upcoming" :aria-expanded="queueOpen" @click="queueOpen = !queueOpen"><span>Дальше в волне</span><Icon name="chevronDown" :size="14" /></button></h3>
             <div id="wave-upcoming" class="wave-reveal" :class="{ expanded: queueOpen }" :inert="!queueOpen"><div class="wave-reveal-inner">
             <p v-if="!queueWindow.length" class="wave-empty">{{ hasCurrent ? "Ждём следующую подборку" : "Здесь появятся следующие треки станции" }}</p>
@@ -150,6 +146,7 @@
               class="wave-item"
               @click="jumpTo(item.index)"
             >
+              <span class="wave-number" aria-hidden="true">{{ item.index - player.index }}</span>
               <span class="wave-item-art">
                 <img
                   v-if="item.track.cover_url"
@@ -159,6 +156,7 @@
                   decoding="async"
                 />
                 <Icon v-else name="note" :size="14" class="faint" />
+                <span class="wave-item-play"><Icon name="play" :size="17" /></span>
               </span>
               <span class="wave-item-copy">
                 <button type="button" class="wave-item-title" @click.stop="jumpTo(item.index)">{{ item.track.title }}</button>
@@ -166,6 +164,10 @@
                   <ArtistsLine :artists="item.track.artists" :limit="2" />
                 </span>
               </span>
+              <span v-if="item.track.duration_ms" class="wave-duration">{{ formatDuration(item.track.duration_ms) }}</span>
+              <button type="button" class="wave-more" :aria-label="'Действия с треком ' + item.track.title" @click.stop>
+                <Icon name="more" :size="17" /><TrackMenu :track="item.track" />
+              </button>
               <TrackMenu :context-menu="true" :track="item.track" />
             </div>
             </div></div>
@@ -192,6 +194,10 @@ import {
   ref,
   watch,
 } from "vue";
+import FeedbackHeart from '@/components/creative/FeedbackHeart.vue';
+import { useLibraryStore } from '@/stores/library';
+import { formatDuration } from '@/lib/format';
+import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import { Notify } from "quasar";
 import type { StationInfo, WheelItem } from "@/api/types";
@@ -224,7 +230,11 @@ const FALLBACK_STATIONS: WheelItem[] = [
   station("activity:all", "Под занятие"),
 ];
 
-const filtersOpen = ref(false);
+const route = useRoute();
+const player = usePlayerStore();
+const library = useLibraryStore();
+const liked = computed(() => !!player.current && library.liked(player.current.id));
+const filtersOpen = ref(!player.waveActive && route.query.filters !== '1');
 const filtersPanel = ref<HTMLElement>();
 async function toggleFilters() {
   filtersOpen.value = !filtersOpen.value;
@@ -238,7 +248,6 @@ async function toggleFilters() {
   }
 }
 const queueOpen = ref(true);
-const player = usePlayerStore();
 
 const items = ref<WheelItem[]>([]);
 const pinnedWaves = ref<WheelItem[]>([]);
@@ -279,9 +288,13 @@ const settingsGroups = computed(() => {
   return groups.filter((group) => group.options.length > 1);
 });
 
+watch([() => route.query.filters, () => settingsGroups.value.length], ([requested, count]) => {
+  if (requested === '1' && count && !filtersOpen.value) void toggleFilters();
+}, { flush: 'post' });
+
 const settingsSummary = computed(() => settingsGroups.value
   .map(group => group.options.find(option => option.value === group.current)?.name)
-  .filter(Boolean).join(" · "));
+  .filter(name => name && !/^любо(й|е|ая)$/i.test(name)).join(" · "));
 
 const activeStation = computed(() => player.isWave ? player.stationId ?? DEFAULT_STATION : DEFAULT_STATION);
 const activeStationKey = computed(() => seedKey(activeStation.value, player.isWave ? player.stationSeeds : undefined));
@@ -350,13 +363,11 @@ const currentTitle = computed(() => player.current?.title ?? "");
 const coverUrl = computed(() => hasCurrent.value ? player.current?.cover_url : null);
 
 
-const primaryIcon = computed(() =>
-  hasCurrent.value && player.isPlaying ? "pause" : "play",
-);
-
+const waitingForWave = computed(() => Boolean(player.pendingStation) || (hasCurrent.value && player.loading));
+const primaryIcon = computed(() => (hasCurrent.value || waitingForWave.value) && player.playRequested ? "pause" : "play");
 const primaryLabel = computed(() => {
-  if (!hasCurrent.value) return "Запустить";
-  return player.isPlaying ? "Пауза" : "Продолжить";
+  if (!hasCurrent.value && !waitingForWave.value) return "Запустить";
+  return player.playRequested ? "Пауза" : "Продолжить";
 });
 
 const queueWindow = computed(() => {
@@ -383,7 +394,7 @@ function isActiveStation(item: WheelItem): boolean {
 }
 
 function onPrimary() {
-  if (!hasCurrent.value) void player.startWave(activeStation.value);
+  if (!hasCurrent.value && !waitingForWave.value) void player.startWave(activeStation.value);
   else player.toggle();
 }
 

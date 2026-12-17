@@ -4,38 +4,26 @@
       <div
         v-if="player.fullscreen && player.current"
         class="fs-player"
+        :style="paletteStyle"
         @pointermove="pointerMoved"
         :class="{ 'with-queue': showQueue, 'has-clip-background': clipReady, 'clip-idle': clipReady && docked && !showQueue && !trackMenuOpen, 'clip-peek': clipReady && peek && !showQueue }"
       >
-        <div
-          v-if="coverUrl"
-          class="fs-backdrop"
-          :style="{ backgroundImage: `url(${coverUrl})` }"
-        />
-        <div class="fs-shade" />
+        <div v-if="!clipReady" class="fs-ambient" aria-hidden="true">
+          <Transition name="fs-light">
+            <div v-if="coverUrl" :key="coverUrl" class="fs-backdrop" :style="{ backgroundImage: `url(${JSON.stringify(coverUrl)})` }" />
+          </Transition>
+          <div class="fs-shade" />
+        </div>
         <MusicClipBackdrop class="fs-clip-backdrop" :track="player.current" :enabled="ui.settings.musicVideoBackground" :blur-px="ui.settings.musicVideoBlur" :active="player.fullscreen && !player.showLyrics && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipReady = $event" @loading="clipAligning = $event" @error="clipError" />
 
         <div class="fs-top">
+          <ListeningTabs :queue="showQueue" @toggle-queue="showQueue = !showQueue" />
           <div class="fs-drag" @mousedown="onDrag" @dblclick="toggleNative" />
           <div class="fs-top-actions">
-            <ClipBackgroundControl :track="player.current" :active="player.fullscreen && !player.showLyrics" />
+            <ClipBackgroundControl :show-hint="false" :track="player.current" :active="player.fullscreen && !player.showLyrics" />
             <span v-if="clipAligning" class="clip-alignment-status" role="status"><q-spinner size="12px" />Загрузка клипа…</span>
-            <button type="button" class="icon-btn round" aria-label="Текст трека" @click="openLyrics">
-              <Icon name="lyrics" :size="18" />
-              <q-tooltip>Текст трека</q-tooltip>
-            </button>
-            <button
-              type="button"
-              class="icon-btn round"
-              aria-label="Очередь"
-              :class="{ on: showQueue }"
-              @click="showQueue = !showQueue"
-            >
-              <Icon name="queue" :size="18" />
-              <q-tooltip>Очередь</q-tooltip>
-            </button>
             <button type="button" class="icon-btn round" :aria-label="native ? 'Оконный режим' : 'Весь экран'" @click="toggleNative">
-              <Icon :name="native ? 'restore' : 'maximize'" :size="16" />
+              <Icon :name="native ? 'restore' : 'expand'" :size="16" />
               <q-tooltip>
                 {{ native ? "Оконный режим" : "Весь экран" }}
               </q-tooltip>
@@ -73,7 +61,7 @@
                     <Icon name="more" :size="19" />
                     <TrackMenu :track="player.current" @before-show="trackMenuOpen = true" @hide="trackMenuOpen = false" />
                   </button>
-                  <div class="fs-art-row">
+                  <div v-if="clipReady" class="fs-art-row">
                     <button
                       type="button"
                       class="fs-ctl"
@@ -87,15 +75,16 @@
                     <button
                       type="button"
                       class="fs-ctl fs-ctl-main"
-                      :aria-label="player.isPlaying ? 'Пауза' : 'Воспроизвести'"
+                      :aria-busy="player.loading && player.playRequested"
+                      :aria-label="player.playRequested ? 'Пауза' : 'Воспроизвести'"
                       @click.stop="player.toggle()"
                     >
                       <Icon
-                        :name="player.isPlaying ? 'pause' : 'play'"
+                        :name="player.playRequested ? 'pause' : 'play'"
                         :size="28"
                       />
                       <q-tooltip>
-                        {{ player.isPlaying ? "Пауза" : "Играть" }}
+                        {{ player.playRequested ? "Пауза" : "Играть" }}
                       </q-tooltip>
                     </button>
                     <button
@@ -126,82 +115,51 @@
                 </div>
               </div>
 
-              <Transition name="fs-swap" mode="out-in">
-                <div :key="player.current.id" class="fs-meta">
-                  <div class="fs-title ellipsis">{{ player.current.title }}</div>
-                  <div class="fs-artists ellipsis">
-                    <ArtistsLine :artists="player.current.artists" :limit="3" />
+              <div class="fs-details">
+                <Transition name="fs-swap" mode="out-in">
+                  <div :key="player.current.id" class="fs-meta">
+                    <div v-if="!clipReady && albumLabel" class="fs-album">
+                      <Icon name="album" :size="17" /><span class="ellipsis">{{ albumLabel }}</span>
+                    </div>
+                    <div class="fs-title" :class="{ ellipsis: clipReady }" :title="player.current.title">{{ player.current.title }}</div>
+                    <div class="fs-artists ellipsis">
+                      <ArtistsLine :artists="player.current.artists" :limit="3" />
+                    </div>
                   </div>
-                </div>
-              </Transition>
+                </Transition>
 
-              <div class="fs-progress">
-                <span class="t-11 faint">{{
-                  formatDuration(seekValue * 1000)
-                }}</span>
-                <q-slider
-                  dense
-                  color="primary"
-                  :model-value="seekValue"
-                  :min="0"
-                  :max="Math.max(player.duration, 1)"
-                  :step="1"
-                  @update:model-value="onSeekInput"
-                  @change="onSeekCommit"
-                />
-                <span class="t-11 faint">{{
-                  formatDuration(player.duration * 1000)
-                }}</span>
+                <div v-seek-preview="player.duration" class="fs-progress">
+                  <span class="t-11 faint">{{
+                    formatDuration(seekValue * 1000)
+                  }}</span>
+                  <PlaybackSlider :playing="player.isPlaying && scrubbing === null"
+                    dense
+                    aria-label="Позиция воспроизведения"
+                    color="white"
+                    :model-value="seekValue"
+                    :min="0"
+                    :max="Math.max(player.duration, 1)"
+                    :step="1"
+                    @update:model-value="onSeekInput"
+                    @change="onSeekCommit"
+                  />
+                  <span class="t-11 faint">{{
+                    formatDuration(player.duration * 1000)
+                  }}</span>
+                </div>
+                <ListeningTransport v-if="!clipReady" />
+                <button v-if="!clipReady && !showQueue && following" class="fs-following" type="button" aria-label="Открыть очередь треков" @click="showQueue = true">
+                  <img v-if="following.cover_url" :src="following.cover_url" alt="" decoding="async" />
+                  <Icon v-else name="queue" :size="21" />
+                  <span><small>Дальше</small><strong class="ellipsis">{{ following.title }} <span>{{ artistNames(following.artists) }}</span></strong></span>
+                  <Icon name="chevronRight" :size="15" />
+                </button>
               </div>
             </div>
           </div>
 
           <Transition name="fs-q">
-            <div v-if="showQueue" class="fs-queue">
-              <div class="fs-queue-head">
-                <span>Очередь</span>
-                <div class="fs-queue-actions">
-                  <QueuePlaylistButton />
-                  <button type="button" class="icon-btn round" aria-label="Скрыть очередь" @click="showQueue = false">
-                    <Icon name="close" :size="16" />
-                  </button>
-                </div>
-              </div>
-              <q-scroll-area class="fs-queue-list">
-                <div
-                  v-for="item in queueWindow"
-                  :key="`${item.index}-${item.track.id}`"
-                  class="fs-queue-item"
-                  :class="{ on: item.index === player.index }"
-                  @click="jumpTo(item.index)"
-                >
-                  <div class="cover fs-queue-cover">
-                    <img
-                      v-if="item.track.cover_url"
-                      :src="item.track.cover_url"
-                      loading="lazy"
-                      decoding="async"
-                      alt=""
-                    />
-                    <Icon v-else name="note" :size="14" class="faint" />
-                  </div>
-                  <div class="col" style="min-width: 0">
-                    <div class="ellipsis t-13">{{ item.track.title }}</div>
-                    <div class="faint t-11 ellipsis">
-                      <ArtistsLine :artists="item.track.artists" :limit="2" />
-                    </div>
-                  </div>
-                  <Icon
-                    v-if="item.index === player.index"
-                    :name="player.isPlaying ? 'pause' : 'play'"
-                    :size="13"
-                  />
-                </div>
-                <div v-if="!queueWindow.length" class="faint t-12 q-pa-md">
-                  Очередь пуста
-                </div>
-              </q-scroll-area>
-            </div>
+            <LyricsQueue v-if="showQueue" class="fs-list" @close="showQueue = false" />
           </Transition>
         </div>
       </div>
@@ -210,6 +168,7 @@
 </template>
 
 <script setup lang="ts">
+import PlaybackSlider from "@/components/player/PlaybackSlider.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ArtistsLine from "@/components/ArtistsLine.vue";
@@ -217,10 +176,14 @@ import Icon from "@/components/Icon.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import VolumeControl from "@/components/player/VolumeControl.vue";
 import ClipBackgroundControl from '@/components/clips/ClipBackgroundControl.vue';
-import QueuePlaylistButton from '@/components/QueuePlaylistButton.vue';
+import ListeningTabs from '@/components/player/ListeningTabs.vue';
+import ListeningTransport from '@/components/player/ListeningTransport.vue';
+import { useCoverPalette } from '@/composables/useCoverPalette';
+import LyricsQueue from '@/components/lyrics/LyricsQueue.vue';
 import MusicClipBackdrop from '@/components/clips/MusicClipBackdrop.vue';
 import { Notify } from 'quasar';
-import { formatDuration } from "@/lib/format";
+import { formatDuration, artistNames } from "@/lib/format";
+import { vSeekPreview } from "@/components/player/seekPreview";
 import { largeCoverUrl } from '@/lib/coverArtwork';
 import {
   isNativeFullscreen,
@@ -302,25 +265,12 @@ const liked = computed(() =>
   player.current ? library.liked(player.current.id) : false,
 );
 
-const HISTORY = 5;
-const VISIBLE = 60;
-
-const queueWindow = computed(() => {
-  const queue = player.queue ?? [];
-  const start = Math.max(0, player.index - HISTORY);
-  const end = Math.min(queue.length, player.index + 1 + VISIBLE);
-  const out: Array<{ track: (typeof queue)[number]; index: number }> = [];
-  for (let i = start; i < end; i++) {
-    const track = queue[i];
-    if (track) out.push({ track, index: i });
-  }
-  return out;
+const { style: paletteStyle } = useCoverPalette(() => player.fullscreen ? player.current?.cover_url : null);
+const following = computed(() => player.queue[player.index + 1]);
+const albumLabel = computed(() => {
+  const album = player.current?.album_title?.trim();
+  return album && album.toLowerCase() !== player.current?.title.trim().toLowerCase() ? album : '';
 });
-
-function jumpTo(index: number) {
-  player.index = index;
-  void player.loadCurrent();
-}
 
 function onDrag(event: MouseEvent) {
   if (event.button !== 0 || native.value) return;
@@ -361,7 +311,11 @@ function onKey(event: KeyboardEvent) {
     void toggleNative();
     return;
   }
-  if (event.key === "Escape" && !trackMenuOpen.value) close();
+  if (event.key === "Escape" && !trackMenuOpen.value && !document.querySelector('.q-menu, .q-dialog')) {
+    event.preventDefault();
+    if (showQueue.value) showQueue.value = false;
+    else close();
+  }
 }
 
 watch(
@@ -377,12 +331,19 @@ watch(
     }
     showQueue.value = false;
     trackMenuOpen.value = false;
-    if (native.value) {
+    if (!player.showLyrics && native.value) {
       native.value = false;
       void setNativeFullscreen(false);
     }
   },
 );
+
+watch(() => player.showLyrics, visible => {
+  if (!visible && !player.fullscreen && native.value) {
+    native.value = false;
+    void setNativeFullscreen(false);
+  }
+});
 
 watch(
   () => route.fullPath,
@@ -459,6 +420,7 @@ onBeforeUnmount(() => {
   translate: 0 0;
   gap: 0;
 }
+.has-clip-background .fs-details { display: contents; }
 .clip-idle .fs-dock .fs-meta, .clip-idle .fs-dock .fs-progress {
   visibility: hidden;
   height: 0;

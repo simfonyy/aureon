@@ -25,3 +25,24 @@ test('changing the live queue does not rewrite an earlier bookmark', () => {
   queue.splice(0, 2, { id: '3' });
   assert.deepEqual(saved.queue.map(track => track.id), ['1', '2']);
 });
+
+test('unshuffled sessions store the queue once and restore both lists', t => {
+  let stored;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    setItem: (key, value) => { stored = value; },
+    getItem: () => stored,
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const queue = [{ id: 'a' }, { id: 'b' }];
+  const payload = saveSession({ queue, sourceQueue: queue, index: 1, shuffle: false, progress: 85 });
+  assert.equal(JSON.parse(stored).sourceQueue, undefined);
+  assert.deepEqual(payload.sourceQueue, queue);
+  const restored = loadSession();
+  assert.deepEqual(restored.sourceQueue, queue);
+  assert.equal(restored.progress, 85);
+  assert.equal(restored.index, 1);
+});

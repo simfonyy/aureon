@@ -33,6 +33,12 @@ use state::AppState;
 #[cfg(desktop)]
 use tauri::{Emitter, Manager};
 
+const CLIENT_AGENT: &str = concat!(
+    "Aureon/",
+    env!("CARGO_PKG_VERSION"),
+    " (https://github.com/simfonyy/aureon)"
+);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();

@@ -70,9 +70,9 @@
           </form>
           <button v-for="preset in presets" :key="preset.title" class="local-preset" @click="smartTitle = preset.title; smartKind = preset.kind; smartValue = preset.value">{{ preset.title }}</button>
           <div v-if="!store.playlists.length" class="local-empty"><p>Сохранённых подборок пока нет</p></div>
-          <div v-for="list in store.playlists" :key="list.id" class="local-smart-row">
-            <button class="local-track-info" @click="openSmart(list.id)"><strong>{{ list.title }}</strong><span>{{ ruleLabel(list.rule) }} · {{ smartCount(list) }} треков</span></button>
-            <button class="local-text-button" :disabled="!smartCount(list)" @click="playSmart(list)">Слушать</button>
+          <div v-for="{ list, count } in smartCounts" :key="list.id" class="local-smart-row">
+            <button class="local-track-info" @click="openSmart(list.id)"><strong>{{ list.title }}</strong><span>{{ ruleLabel(list.rule) }} · {{ plural(count, 'трек', 'трека', 'треков') }}</span></button>
+            <button class="local-text-button" :disabled="!count" @click="playSmart(list)">Слушать</button>
             <button class="local-icon" aria-label="Удалить подборку" @click="store.removePlaylist(list.id)"><Icon name="close" :size="16" /></button>
           </div>
         </template>
@@ -115,12 +115,12 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import Icon from '@/components/Icon.vue';
 import { useLibraryToolsStore } from '@/stores/libraryTools';
 import { usePlayerStore } from '@/stores/player';
-import { useStatsStore } from '@/stores/stats';
-import { ruleLabel, smartMatches, identificationDraft, type LocalEntry, type SmartPlaylist, type SmartRule, type TagPatch, type Identification } from '@/lib/libraryTools/model';
+import { plural } from '@/lib/format';
+import { ruleLabel, identificationDraft, type LocalEntry, type SmartPlaylist, type SmartRule, type TagPatch, type Identification } from '@/lib/libraryTools/model';
 
 const props = defineProps<{ modelValue: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
-const store = useLibraryToolsStore(); const player = usePlayerStore(); const stats = useStatsStore();
+const store = useLibraryToolsStore(); const player = usePlayerStore();
 const tab = ref('tracks'); const page = ref(1); const draftQuery = ref(store.query);
 const tabs = [{ id:'tracks', title:'Треки' }, { id:'texts', title:'По словам' }, { id:'smart', title:'Подборки' }, { id:'duplicates', title:'Повторы' }];
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -138,9 +138,8 @@ const smartTitle = ref(''); const smartKind = ref<'unplayed' | 'recent' | 'short
 const presets = [{ title:'Давно не слушал', kind:'unplayed' as const, value:30 }, { title:'Недавно добавлено', kind:'recent' as const, value:14 }, { title:'Короче трёх минут', kind:'short' as const, value:3 }];
 function saveSmart() { const rule: SmartRule = smartKind.value === 'short' ? { kind:'short', seconds: Math.round(smartValue.value*60) } : { kind:smartKind.value, days:smartValue.value }; if (store.savePlaylist(smartTitle.value, rule)) { smartTitle.value = ''; openSmart(store.selectedPlaylist); } }
 function openSmart(id: string) { store.selectedPlaylist = id; draftQuery.value = ''; store.query = ''; tab.value = 'tracks'; page.value = 1; }
-function smartRows(list: SmartPlaylist) { return store.entries.filter(row => smartMatches(row, list.rule, stats.events)); }
-function smartCount(list: SmartPlaylist) { return smartRows(list).length; }
-function playSmart(list: SmartPlaylist) { const rows = smartRows(list); if (rows[0]) void store.play(rows[0].id, rows); }
+const smartCounts = computed(() => store.playlists.map(list => ({ list, count: store.smartRows(list).length })));
+function playSmart(list: SmartPlaylist) { const rows = store.smartRows(list); if (rows[0]) void store.play(rows[0].id, rows); }
 const editing = ref(false); const selectedId = ref(''); const yearDraft = ref(''); const trackDraft = ref(''); const coverPreview = ref(''); const editorError = ref('');
 const emptyForm = (): TagPatch => ({ title:'', artist:'', album:'', genre:'', year:null, trackNumber:null, lyrics:'', coverBase64:null, removeCover:false });
 const form = ref<TagPatch>(emptyForm());

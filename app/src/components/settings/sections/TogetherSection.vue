@@ -1,14 +1,6 @@
 <template>
   <section id="settings-together" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Слушать вместе</h2>
-      <p>
-        Синхронное прослушивание по локальной сети, через VPN (radmin, hamachi,
-        zerotier) или сервер-ретранслятор. По сети идут только трек и позиция -
-        звук каждый грузит из своего аккаунта.
-      </p>
-    </div>
-
+    <div class="settings-group-head"><p>У каждого участника свой аккаунт. Aureon синхронизирует трек и позицию воспроизведения.</p></div>
     <div class="setting-row">
       <div class="setting-copy">
         <b>Имя в комнате</b>

@@ -1,22 +1,17 @@
 <template>
   <section id="settings-mini" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Мини-плеер</h2>
-      <p>Размер окна, закрепление и кнопки плеера.</p>
-    </div>
-
     <CreativePreferences />
     <SettingToggle :model-value="ui.settings.miniPinned"
       label="Поверх всех окон"
-      description="Сохранять мини-плеер поверх других окон. Режим можно переключить булавкой."
+      description="Режим можно переключить булавкой на мини-плеере."
       @update:model-value="ui.set('miniPinned', $event)" />
     <SettingToggle :model-value="ui.settings.miniLyricsVisible" label="Строка песни"
-      description="Показывать текущую строку на месте имени исполнителя, когда у песни есть текст с синхронизацией."
+      description="Показывать синхронную строку вместо имени исполнителя."
       @update:model-value="ui.set('miniLyricsVisible', $event)" />
     <div v-if="creative.miniSkin==='cassette'" class="cassette-preview"><CassetteMiniPlayer preview/></div>
     <MiniLayoutEditor v-else />
 
-    <div class="setting-row">
+    <div v-if="creative.miniSkin === 'cassette'" class="setting-row">
       <div class="setting-copy">
         <b>Сбросить вид мини-плеера</b>
         <span>Размер окна, отступы и прозрачность вернутся к исходным.</span>

@@ -15,7 +15,6 @@ import type {
   MiniButtonId,
   MiniButtonSlots,
   PlayerButtonId,
-  PlayerButtonSlots,
   PlayerZone,
 } from "./playerButtons";
 import {
@@ -81,9 +80,12 @@ function load(): InterfaceSettings {
       localStorage.getItem(STORAGE_KEY) || "{}",
     ) as Partial<InterfaceSettings>;
     const merged = restoreSettings(defaultInterfaceSettings, saved);
-    for (const key of ['waveEdgeColor', 'waveFoldColor', 'waveCoreColor'] as const) {
+    const colorKeys = ['waveEdgeColor', 'waveFoldColor', 'waveCoreColor'] as const;
+    for (const key of colorKeys) {
       if (!/^#[a-f0-9]{6}$/i.test(merged[key])) merged[key] = defaultInterfaceSettings[key];
     }
+    if (typeof saved.waveCoverColors !== 'boolean' && colorKeys.some(key =>
+      merged[key].toLowerCase() !== defaultInterfaceSettings[key].toLowerCase())) merged.waveCoverColors = false;
     merged.backgroundMode = restoreBackgroundMode(saved);
     if (!["top", "middle", "bottom"].includes(merged.clipLyricsPosition)) merged.clipLyricsPosition = "middle";
     if (!["inherit", "sans", "serif", "mono"].includes(merged.clipLyricsFont)) merged.clipLyricsFont = "inherit";
@@ -103,10 +105,7 @@ function load(): InterfaceSettings {
       merged[key] = typeof merged[key] === "number" && Number.isFinite(merged[key])
         ? Math.max(min, Math.min(max, merged[key])) : defaultInterfaceSettings[key];
     }
-    merged.playerButtons = {
-      ...defaultPlayerButtonSlots,
-      ...(merged.playerButtons || {}),
-    } as PlayerButtonSlots;
+    merged.playerButtons = restoreSettings(defaultPlayerButtonSlots, merged.playerButtons);
     merged.miniButtons = {
       ...defaultMiniButtons,
       ...(merged.miniButtons || {}),

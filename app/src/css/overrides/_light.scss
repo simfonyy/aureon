@@ -8,11 +8,11 @@ html[data-mode="light"] {
     color: var(--fg);
   }
 
-  .titlebar {
+  .titlebar:not(.login-bar) {
     background: color-mix(in srgb, var(--surface) 88%, var(--bg));
   }
 
-  .win-btn,
+  .titlebar:not(.login-bar) .win-btn,
   .titlebar-chip {
     border-color: rgba(0, 0, 0, 0.09);
     background: rgba(0, 0, 0, 0.045);
@@ -29,7 +29,6 @@ html[data-mode="light"] {
     border-color: rgba(0, 0, 0, 0.2);
   }
 
-  .setting-switch,
   .settings-choice {
     background: rgba(0, 0, 0, 0.06);
   }

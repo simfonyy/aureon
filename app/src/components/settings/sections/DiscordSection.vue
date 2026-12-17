@@ -1,36 +1,21 @@
 <template>
   <section id="settings-discord" class="settings-group">
-    <div class="settings-group-head">
-      <h2>Discord</h2>
-      <p>Во время воспроизведения Discord показывает, что ты слушаешь. На паузе остаются название трека и исполнитель.</p>
+    <div class="connection-info" role="status">
+      <Icon name="discord" :size="32" />
+      <div class="setting-copy">
+        <b><span class="discord-dot" :class="statusTone" />{{ statusTitle }}</b>
+        <span>{{ statusText }}</span>
+      </div>
+      <button class="settings-reset-button" type="button" :disabled="player.presenceReconnecting" @click="reconnect">
+        {{ player.presenceReconnecting ? "Подключаемся…" : "Переподключиться" }}
+      </button>
     </div>
-    <div class="setting-row">
-      <span class="setting-copy"><b>Своё приложение Discord</b><span>Чтобы использовать своё имя приложения, укажи его Application ID.</span></span>
-      <button class="settings-reset-button" type="button" @click="api.openExternal('https://discord.com/developers/applications')">Открыть портал Discord</button>
-    </div>
-
     <SettingToggle
       :model-value="ui.settings.discordEnabled"
       label="Показывать статус"
       description="Discord должен быть запущен на этом компьютере."
       @update:model-value="setEnabled"
     />
-
-    <label class="setting-row setting-field-row">
-      <span class="setting-copy">
-        <b>Application ID</b>
-        <span>Оставь пустым, чтобы вернуть приложение по умолчанию.</span>
-      </span>
-      <input
-        :value="ui.settings.discordClientId"
-        type="text"
-        inputmode="numeric"
-        spellcheck="false"
-        :placeholder="DEFAULT_DISCORD_CLIENT_ID"
-        @change="setClientId"
-      />
-    </label>
-
     <div class="setting-row">
       <span class="setting-copy"><b>Подпись во время воспроизведения</b><span>Показывается рядом с именем в списке участников Discord.</span></span>
       <div class="settings-choice" role="group" aria-label="Подпись во время воспроизведения">
@@ -40,32 +25,12 @@
           type="button"
           :class="{ on: ui.settings.discordStatusTitle === option.value }"
           :aria-pressed="ui.settings.discordStatusTitle === option.value"
-          @click="ui.set('discordStatusTitle', option.value)"
+          @click="setTitle(option.value)"
         >
           {{ option.label }}
         </button>
       </div>
     </div>
-
-    <label
-      v-for="field in textFields"
-      :key="field.key"
-      class="setting-row setting-field-row"
-    >
-      <span class="setting-copy">
-        <b>{{ field.label }}</b>
-        <span>{{ lockedField === field.key ? "Эта строка используется как подпись статуса." : field.hint }}</span>
-      </span>
-      <input
-        :value="lockedField === field.key ? field.placeholder : ui.settings[field.key]"
-        :disabled="lockedField === field.key"
-        type="text"
-        :maxlength="field.maxLength"
-        :placeholder="field.placeholder"
-        @change="setText(field.key, $event)"
-      />
-    </label>
-
     <SettingToggle
       :model-value="ui.settings.discordShowArtwork"
       label="Обложка трека"
@@ -85,43 +50,58 @@
       description="Добавляет ссылку на релизы. Кнопку видят другие пользователи Discord."
       @update:model-value="setFlag('discordDownloadButton', $event)"
     />
-
-    <div class="setting-row setting-row-column discord-status-row">
-      <div class="discord-status">
-        <span class="discord-dot" :class="statusTone" />
+    <SettingsDetails label="Подписи и кнопка трека">
+      <label
+        v-for="field in textFields"
+        :key="field.key"
+        class="setting-row setting-field-row"
+      >
         <span class="setting-copy">
-          <b>{{ statusTitle }}</b>
-          <span>{{ statusText }}</span>
+          <b>{{ field.label }}</b>
+          <span>{{ lockedField === field.key ? "Эта строка используется как подпись статуса." : field.hint }}</span>
         </span>
+        <input
+          :value="lockedField === field.key ? field.placeholder : ui.settings[field.key]"
+          :disabled="lockedField === field.key"
+          type="text"
+          :maxlength="field.maxLength"
+          :placeholder="field.placeholder"
+          @change="setText(field.key, $event)"
+        />
+      </label>
+    </SettingsDetails>
+    <SettingsDetails label="Своё приложение Discord">
+      <label class="setting-row setting-field-row">
+        <span class="setting-copy">
+          <b>Application ID</b>
+          <span>Оставь пустым, чтобы вернуть приложение по умолчанию.</span>
+        </span>
+        <input
+          :value="ui.settings.discordClientId"
+          type="text"
+          inputmode="numeric"
+          spellcheck="false"
+          :placeholder="DEFAULT_DISCORD_CLIENT_ID"
+          @change="setClientId"
+        />
+      </label>
+      <div class="setting-row">
+        <span class="setting-copy"><b>Портал разработчика</b><span>Чтобы использовать своё имя приложения, укажи его Application ID.</span></span>
+        <button class="settings-reset-button" type="button" @click="api.openExternal('https://discord.com/developers/applications')">Открыть портал Discord</button>
       </div>
       <div class="discord-actions">
-        <button
-          class="settings-reset-button"
-          type="button"
-          :disabled="player.presenceReconnecting"
-          @click="reconnect"
-        >
-          {{
-            player.presenceReconnecting ? "Подключаемся…" : "Переподключиться"
-          }}
-        </button>
-        <button class="settings-reset-button" type="button" @click="test">
-          Отправить статус
-        </button>
-        <button
-          class="settings-reset-button"
-          type="button"
-          :disabled="checking"
-          @click="checkId"
-        >
+        <button class="settings-reset-button" type="button" :disabled="checking" @click="checkId">
           {{ checking ? "Проверяем…" : "Проверить ID" }}
         </button>
+        <button class="settings-reset-button" type="button" @click="test">Отправить статус</button>
       </div>
-    </div>
+    </SettingsDetails>
   </section>
 </template>
 
 <script setup lang="ts">
+import Icon from "@/components/Icon.vue";
+import SettingsDetails from "../SettingsDetails.vue";
 import { computed, onMounted, ref } from "vue";
 import { Notify } from "quasar";
 import { api } from "@/api/client";
@@ -157,21 +137,21 @@ const textFields: Array<{
   {
     key: "discordDetails",
     label: "Первая строка",
-    hint: "Подстановки: {title}, {artist}, {album}",
+    hint: "Можно использовать {title}, {artist} и {album}.",
     placeholder: "{title}",
     maxLength: 128,
   },
   {
     key: "discordState",
     label: "Вторая строка",
-    hint: "Подстановки: {title}, {artist}, {album}",
+    hint: "Можно использовать {title}, {artist} и {album}.",
     placeholder: "{artist}",
     maxLength: 128,
   },
   {
     key: "discordButtonLabel",
     label: "Текст кнопки",
-    hint: "Кнопка ведёт на трек в Яндекс Музыке. Пусто - без кнопки.",
+    hint: "Оставь поле пустым, чтобы скрыть ссылку на трек.",
     placeholder: "Слушать в Яндекс Музыке",
     maxLength: 31,
   },
@@ -194,7 +174,7 @@ const statusText = computed(() => {
   if (!ui.settings.discordEnabled) return "Статус не отправляется в Discord.";
   if (idError.value) return idError.value;
   if (player.presenceUser && player.presenceConnected) {
-    return `Discord: ${player.presenceUser}${appName.value ? `, приложение "${appName.value}"` : ""}. Статус обновляется вместе с треком.`;
+    return `${player.presenceUser}${appName.value ? ` · ${appName.value}` : ""}`;
   }
   if (appName.value && player.presenceConnected) {
     return `Приложение "${appName.value}", статус обновляется вместе с треком.`;
@@ -204,6 +184,11 @@ const statusText = computed(() => {
     return "Discord не найден. Запусти его и нажми «Переподключиться».";
   return "Статус обновляется при запуске трека и при паузе.";
 });
+
+function setTitle(value: DiscordStatusTitle) {
+  ui.set("discordStatusTitle", value);
+  void player.syncPresence(true);
+}
 
 function setEnabled(value: boolean) {
   ui.set("discordEnabled", value);
@@ -215,6 +200,8 @@ function setClientId(event: Event) {
   const value = input.value.trim() || DEFAULT_DISCORD_CLIENT_ID;
   input.value = value;
   ui.set("discordClientId", value);
+  idError.value = null;
+  appName.value = null;
   void player.syncPresence(true);
 }
 
@@ -276,3 +263,19 @@ onMounted(async () => {
   }
 });
 </script>
+
+<style scoped>
+.connection-info {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  border-radius: var(--pref-corner);
+  background: var(--pref-tint);
+}
+.connection-info > .setting-copy { flex: 1 1 220px; }
+.connection-info b { display: flex; align-items: center; gap: 8px; }
+.connection-info .discord-dot { width: 7px; height: 7px; margin: 0; }
+</style>

@@ -24,13 +24,6 @@
 @media(max-width: 760px) {
 
   .player-right { grid-column: 1 / -1; justify-content: flex-end; }
-  .settings-page { flex-direction: column; }
-  .settings-nav { flex: 0 0 auto; max-height: 180px; width: 100%; }
-  .settings-nav-list { display: flex; overflow-x: auto; }
-  .settings-nav-group { flex: 0 0 auto; }
-  .settings-nav-group-title, .settings-nav-head { display: none; }
-  .settings-scroll { flex: 1; }
-  .settings-content { padding-inline: 12px; }
   .material-presets { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .about-card { flex-wrap: wrap; }
 }
