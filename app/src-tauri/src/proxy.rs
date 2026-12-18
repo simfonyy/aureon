@@ -10,6 +10,7 @@ pub const SCHEME: &str = "ymstream";
 
 const BLOCK: usize = 256 * 1024;
 const CACHE_BYTES: usize = 24 * 1024 * 1024;
+const ECONOMY_CACHE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ENTRIES: usize = 128;
 const WARM_BYTES: usize = 768 * 1024;
 const TTL: Duration = Duration::from_secs(600);
@@ -48,6 +49,7 @@ struct Cache {
     gates: HashMap<(String, usize), Weak<BlockGate>>,
     streams: VecDeque<(String, StreamSlot)>,
     bytes: usize,
+    economy: bool,
     generation: u64,
 }
 
@@ -70,9 +72,31 @@ impl Cache {
             .map(|chunk| chunk.total)
     }
 
+    fn budget(&self) -> usize {
+        if self.economy {
+            ECONOMY_CACHE_BYTES
+        } else {
+            CACHE_BYTES
+        }
+    }
+
+    fn set_economy(&mut self, enabled: bool) {
+        self.economy = enabled;
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        while self.bytes > self.budget() || self.chunks.len() > MAX_ENTRIES {
+            let Some(old) = self.chunks.pop_front() else {
+                break;
+            };
+            self.bytes -= old.body.len();
+        }
+    }
+
     fn insert(&mut self, chunk: Chunk) {
         let size = chunk.body.len();
-        if size == 0 || size > CACHE_BYTES {
+        if size == 0 || size > self.budget() {
             return;
         }
         self.chunks.retain(|existing| {
@@ -85,14 +109,9 @@ impl Cache {
             }
             !stale
         });
-        while self.bytes + size > CACHE_BYTES || self.chunks.len() >= MAX_ENTRIES {
-            let Some(old) = self.chunks.pop_front() else {
-                break;
-            };
-            self.bytes -= old.body.len();
-        }
         self.bytes += size;
         self.chunks.push_back(chunk);
+        self.trim();
     }
 
     fn gate(&mut self, url: &str, start: usize) -> Arc<BlockGate> {
@@ -465,9 +484,16 @@ async fn ensure_block(target: &str, start: usize) -> Option<Chunk> {
     block
 }
 
+pub fn set_economy(enabled: bool) {
+    if let Ok(mut store) = cache().lock() {
+        store.set_economy(enabled);
+    }
+}
+
 pub fn clear() {
     if let Ok(mut store) = cache().lock() {
         *store = Cache {
+            economy: store.economy,
             generation: store.generation.wrapping_add(1),
             ..Cache::default()
         };
@@ -488,7 +514,7 @@ pub async fn warm(target: String) {
         }
         if !cache()
             .lock()
-            .is_ok_and(|store| store.generation == generation)
+            .is_ok_and(|store| !store.economy && store.generation == generation)
         {
             break;
         }
@@ -817,6 +843,34 @@ mod tests {
         let retry = fetch(url, None).await;
         assert_eq!(retry.body(), b"abc");
         replies.await.unwrap();
+    }
+
+    #[test]
+    fn economy_trims_immediately_and_preserves_active_reads() {
+        let mut store = Cache::default();
+        let count = CACHE_BYTES / BLOCK;
+        let block = Arc::new(vec![7; BLOCK]);
+        for i in 0..count {
+            store.insert(Chunk {
+                url: "playing".into(),
+                start: i * BLOCK,
+                total: CACHE_BYTES,
+                mime: "audio/mp4".into(),
+                body: Arc::clone(&block),
+                at: Instant::now(),
+            });
+        }
+        let held = store.get("playing", BLOCK).unwrap();
+        let gate = store.gate("playing", BLOCK);
+        store.set_economy(true);
+        assert_eq!(store.bytes, ECONOMY_CACHE_BYTES);
+        assert!(store.get("playing", 0).is_none());
+        assert!(store.get("playing", BLOCK).is_some());
+        assert!(Arc::ptr_eq(&gate, &store.gate("playing", BLOCK)));
+        assert_eq!(held.body[0], 7);
+        store.set_economy(false);
+        assert_eq!(store.budget(), CACHE_BYTES);
+        assert_eq!(store.bytes, ECONOMY_CACHE_BYTES);
     }
 
     #[test]

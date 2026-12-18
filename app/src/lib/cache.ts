@@ -1,5 +1,6 @@
 const PREFIX = "mashiro.cache.";
 const MEMORY_LIMIT = 8;
+let memoryLimit = MEMORY_LIMIT;
 const MEMORY = new Map<string, unknown>();
 
 export function libraryCacheKeys(uid: number | null | undefined) {
@@ -15,7 +16,16 @@ export function libraryCacheKeys(uid: number | null | undefined) {
 function remember(key: string, data: unknown): void {
   MEMORY.delete(key);
   MEMORY.set(key, data);
-  while (MEMORY.size > MEMORY_LIMIT) {
+  trimMemory();
+}
+
+export function setCacheEconomy(enabled: boolean) {
+  memoryLimit = enabled ? 1 : MEMORY_LIMIT;
+  trimMemory();
+}
+
+function trimMemory() {
+  while (MEMORY.size > memoryLimit) {
     const oldest = MEMORY.keys().next().value;
     if (oldest === undefined) break;
     MEMORY.delete(oldest);

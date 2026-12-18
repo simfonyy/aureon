@@ -23,13 +23,14 @@
       />
     </div>
     <div class="faint t-11 player-time">
-      {{ formatDuration(player.duration * 1000) }}
+      <DurationToggle :position="seekValue" :duration="player.duration" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import PlaybackSlider from "@/components/player/PlaybackSlider.vue";
+import DurationToggle from "@/components/player/DurationToggle.vue";
 import { computed, ref, watch } from 'vue';
 import { useVisualizer } from "@/composables/useVisualizer";
 import { formatDuration } from "@/lib/format";
@@ -37,19 +38,25 @@ import { vSeekPreview } from "@/components/player/seekPreview";
 import { usePlayerStore } from "@/stores/player/index";
 import { useUiStore } from "@/stores/ui/index";
 
+const props = defineProps<{ strip?: boolean }>();
 const player = usePlayerStore();
 const ui = useUiStore();
 const vizCanvas = ref<HTMLCanvasElement | null>(null);
 const showSpectrum = computed(() =>
-  Boolean(player.current && ui.settings.playerVisualizer && ui.settings.animations && !ui.settings.playerEditMode && !player.fullscreen && !player.showLyrics),
+  Boolean(player.current && ui.settings.playerVisualizer && ui.motionEnabled && !ui.settings.playerEditMode && !player.fullscreen && !player.showLyrics),
 );
-useVisualizer(vizCanvas, () => showSpectrum.value, { bars: 52, mode: "trace" });
 
 const scrubbing = ref<number | null>(null);
 const seekValue = computed<number>((previous) => {
   if (previous !== undefined && (player.fullscreen || player.showLyrics)) return previous;
   return scrubbing.value ?? player.progress;
 });
+
+useVisualizer(vizCanvas, () => showSpectrum.value, props.strip ? {
+  bars: 80,
+  mode: "signal",
+  progress: () => player.duration > 0 ? seekValue.value / player.duration : 0,
+} : { bars: 52, mode: "trace" });
 
 function onSeekInput(value: number | null) {
   scrubbing.value = Number(value ?? 0);

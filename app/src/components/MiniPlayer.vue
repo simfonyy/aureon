@@ -1,55 +1,54 @@
 <template>
   <div
     class="mini-player"
-    :class="{ 'has-viz': ui.settings.miniVisualizer, 'mini-layout-preview': preview, 'mini-quiet': quiet }"
+    :class="{
+      'mini-artwork': artwork,
+      'mini-layout-preview': preview,
+      'mini-quiet': quiet,
+      'mini-many': miniButtons.length > 5,
+      'mini-still': !creative.motionAllowed,
+      'mini-with-lyrics': ui.settings.miniLyricsVisible,
+    }"
     :style="rootStyle"
+    :inert="preview"
     @mousedown="onRootMouseDown"
     @contextmenu="onContext"
   >
-    <canvas
-      v-if="ui.settings.miniVisualizer"
-      ref="vizCanvas"
-      class="mini-visualizer"
-    />
-
-    <div class="mini-top" @dblclick="leaveMini()">
-      <div class="cover mini-cover">
-        <Transition name="pb-cover">
-          <img
-            v-if="player.current?.cover_url"
-            :key="player.current.cover_url"
-            :src="player.current.cover_url"
-            decoding="async"
-            alt=""
-          />
-          <Icon v-else name="note" :size="18" class="faint" />
-        </Transition>
+    <div class="mini-top" @dblclick="onDoubleClick">
+      <div class="cover mini-cover" @wheel.prevent.stop="adjustVolume">
+        <PlayerArtwork :src="player.current?.cover_url" :limit="artwork ? 200 : 100" />
       </div>
 
       <div class="mini-meta">
-        <Transition name="pb-swap" mode="out-in">
-          <div :key="displayTitle" class="mini-title ellipsis">
-            {{ displayTitle }}<AiTag :show="isAiCurrent" />
-          </div>
-        </Transition>
+        <div class="mini-title" :title="displayTitle">
+          <Transition name="pb-swap" mode="out-in">
+            <span :key="displayTitle" class="ellipsis">{{ displayTitle }}</span>
+          </Transition>
+          <AiTag :show="isAiCurrent" />
+        </div>
         <div v-if="lyric" class="mini-lyric ellipsis" :title="lyric">{{ lyric }}</div>
-        <div v-else class="mini-artist ellipsis" data-no-drag>
+        <div v-else class="mini-artist ellipsis" data-no-drag :title="artistLabel">
           <Transition name="pb-swap" mode="out-in">
             <ArtistsLine
               v-if="player.current"
               :key="player.current.id"
               :artists="player.current.artists"
               :limit="2"
+              @navigate="leaveMini"
             />
             <span v-else>Aureon</span>
           </Transition>
         </div>
         <div class="mini-seek">
           <span v-if="ui.settings.miniShowTime" class="mini-time">
-            {{ formatDuration(player.progress * 1000) }}
+            {{ formatDuration(position * 1000) }}
           </span>
 
           <div class="mini-bar" data-no-drag>
+            <canvas v-if="showVisualizer" ref="vizCanvas" class="mini-visualizer" aria-hidden="true" />
+            <span v-if="hoverTime" class="mini-seek-hint" aria-hidden="true" :style="{ left: hoverTime.left }">
+              {{ scrubbing === null ? hoverTime.label : formatDuration(scrubbing * 1000) }}
+            </span>
             <div class="mini-bar-fill" :style="{ width: `${percent}%` }" aria-hidden="true">
               <span class="mini-bar-knob" />
             </div>
@@ -59,16 +58,22 @@
               min="0"
               :max="Math.max(player.duration, 1)"
               step=".1"
-              :value="player.progress"
+              :value="position"
               :disabled="!player.duration"
               aria-label="Позиция трека"
-              :aria-valuetext="formatDuration(player.progress * 1000)"
-              @input="player.seek(Number(($event.target as HTMLInputElement).value))"
+              :aria-valuetext="formatDuration(position * 1000)"
+              @pointermove="previewTime"
+              @pointerleave="hoverTime = null"
+              @pointerup="hoverTime = null"
+              @pointercancel="cancelScrub"
+              @blur="cancelScrub"
+              @input="scrubbing = ($event.target as HTMLInputElement).valueAsNumber"
+              @change="commitScrub"
             />
           </div>
 
           <span v-if="ui.settings.miniShowTime" class="mini-time">
-            {{ formatDuration(player.duration * 1000) }}
+            <DurationToggle :duration="player.duration" :position="position" />
           </span>
         </div>
         <TrackMenu
@@ -78,18 +83,28 @@
         />
       </div>
 
-      <MiniPinButton v-if="!preview" class="mini-btn mini-restore mini-pin" />
-      <button
-        type="button"
-        class="mini-btn mini-restore"
-        :class="{ 'mini-restore-preview': preview }"
-        data-no-drag
-        aria-label="Вернуться в обычный вид"
-        @click.stop="leaveMini()"
-      >
-        <Icon name="restore" :size="15" />
-        <q-tooltip>Обычное окно (Esc)</q-tooltip>
-      </button>
+      <div class="mini-actions" @dblclick.stop>
+        <button
+          type="button"
+          class="mini-btn mini-switch" data-no-drag
+          :aria-label="layoutLabel"
+          :title="layoutLabel"
+          @click.stop="ui.set('miniLayout', artwork ? 'classic' : 'cover')"
+        >
+          <Icon :name="artwork ? 'miniClassic' : 'miniCover'" :size="16" />
+        </button>
+        <MiniPinButton class="mini-btn mini-pin" :preview-pinned="preview ? ui.settings.miniPinned : undefined" />
+        <button
+          type="button"
+          class="mini-btn mini-restore"
+          data-no-drag
+          aria-label="Вернуться в обычный вид"
+          @click.stop="leaveMini()"
+        >
+          <Icon name="restore" :size="15" />
+          <q-tooltip>Обычное окно (Esc)</q-tooltip>
+        </button>
+      </div>
     </div>
 
     <div class="mini-toolbar">
@@ -105,12 +120,14 @@
             type="button"
             class="mini-btn mini-play"
             data-no-drag
-            :aria-label="player.isPlaying ? 'Пауза' : 'Играть'"
+            :aria-label="player.playRequested ? 'Пауза' : 'Играть'"
+            :aria-busy="player.loading && player.playRequested"
+            :disabled="!player.current"
             @click.stop="player.toggle()"
           >
             <Transition name="ic-pop" mode="out-in">
               <q-spinner
-                v-if="player.loading"
+                v-if="player.loading && player.playRequested"
                 key="load"
                 size="15px"
               />
@@ -142,17 +159,18 @@
             class="mini-btn"
             data-no-drag
             aria-label="Следующий трек"
+            :disabled="!player.current"
             @click.stop="player.next(false)"
           >
             <Icon name="next" :size="16" />
-            <q-tooltip>Следующий трек</q-tooltip>
+            <q-tooltip>{{ nextHint }}</q-tooltip>
           </button>
 
           <button
             v-else-if="id === 'shuffle'"
             type="button"
             class="mini-btn"
-            :class="{ on: player.shuffle }"
+            :aria-pressed="player.shuffle"
             data-no-drag
             aria-label="Перемешать"
             @click.stop="player.toggleShuffle()"
@@ -181,7 +199,9 @@
             v-else-if="id === 'like'"
             type="button"
             class="mini-btn"
-            :class="{ on: isLiked, dim: !player.current }"
+            :class="{ on: isLiked }"
+            :aria-pressed="isLiked"
+            :disabled="!player.current"
             data-no-drag
             aria-label="Нравится"
             @click.stop="player.current && player.like()"
@@ -194,7 +214,7 @@
             v-else-if="id === 'dislike'"
             type="button"
             class="mini-btn"
-            :class="{ dim: !player.current }"
+            :disabled="!player.current"
             data-no-drag
             aria-label="Не нравится"
             @click.stop="player.current && player.dislike()"
@@ -229,15 +249,19 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
 import AiTag from "@/components/AiTag.vue";
+import PlayerArtwork from "@/components/player/PlayerArtwork.vue";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
+import DurationToggle from "@/components/player/DurationToggle.vue";
 import VolumeControl from "@/components/player/VolumeControl.vue";
 import MiniPinButton from "@/components/player/MiniPinButton.vue";
 import { useVisualizer } from "@/composables/useVisualizer";
 import { formatDuration } from "@/lib/format";
-import { getCoverPalette, type CoverPalette } from "@/lib/coverPalette";
+import { useVolumeWheel } from "@/composables/useVolumeWheel";
+import { usePlayerPalette } from "@/composables/usePlayerPalette";
 import { ensureAiArtists, isAiArtist } from "@/lib/aiTag";
 import { startWindowDrag } from "@/lib/window";
+import { useCreativeStore } from "@/stores/creative";
 import { useLibraryStore } from "@/stores/library";
 import { usePanelsStore } from "@/stores/panels";
 import { usePlayerStore } from "@/stores/player/index";
@@ -252,28 +276,23 @@ const panels = usePanelsStore();
 const library = useLibraryStore();
 const ui = useUiStore();
 const router = useRouter();
+const creative = useCreativeStore();
+const adjustVolume = useVolumeWheel();
 
+const artwork = computed(() => ui.settings.miniLayout === "cover");
+const layoutLabel = computed(() => artwork.value ? "Включить вид «Классика»" : "Включить вид «Обложка»");
 const isTransport = (id: string) => id === "prev" || id === "play" || id === "next";
-const miniButtons = computed(() => {
-  const buttons = ui.activeMiniButtons();
-  return [...buttons.filter(isTransport), ...buttons.filter(id => !isTransport(id))];
-});
-const palette = ref<CoverPalette | null>(null);
-
-watch(() => player.current?.cover_url, async (cover, _, onCleanup) => {
-  let current = true;
-  onCleanup(() => { current = false; });
-  if (!cover) {
-    palette.value = null;
-    return;
-  }
-  const next = await getCoverPalette(cover);
-  if (current) palette.value = next;
-}, { immediate: true });
+const miniButtons = computed(() => ui.activeMiniButtons());
+const palette = usePlayerPalette(() => player.current?.cover_url);
 
 function onRootMouseDown(event: MouseEvent) {
   if (props.preview) return;
   startWindowDrag(event);
+}
+
+function onDoubleClick(event: MouseEvent) {
+  if ((event.target as Element).closest("[data-no-drag],button")) return;
+  void leaveMini();
 }
 
 async function leaveMini() {
@@ -290,6 +309,11 @@ async function onContext(event: MouseEvent) {
   await router.push({ path: "/settings", query: { section: "mini" } });
 }
 
+const artistLabel = computed(() => player.current?.artists.map(artist => artist.name).join(", "));
+const nextHint = computed(() => {
+  const song = player.queue[player.index + 1];
+  return song ? `Дальше · ${song.title}` : "Следующий трек";
+});
 const primaryArtistId = computed(
   () => player.current?.artists?.[0]?.id ?? null,
 );
@@ -307,9 +331,11 @@ watch(
   { immediate: true },
 );
 
+const scrubbing = ref<number | null>(null);
+const position = computed(() => scrubbing.value ?? player.progress);
 const percent = computed(() =>
   player.duration > 0
-    ? Math.min(100, (player.progress / player.duration) * 100)
+    ? Math.max(0, Math.min(100, (position.value / player.duration) * 100))
     : 0,
 );
 
@@ -317,13 +343,39 @@ const isLiked = computed(() =>
   player.current ? library.liked(player.current.id) : false,
 );
 
+const hoverTime = ref<{ left: string; label: string } | null>(null);
+function previewTime(event: PointerEvent) {
+  const input = event.currentTarget as HTMLInputElement;
+  if (input.disabled || !input.clientWidth || event.pointerType === "touch") return;
+  const ratio = Math.max(0, Math.min(1, event.offsetX / input.clientWidth));
+  hoverTime.value = {
+    left: `${ratio * 100}%`,
+    label: formatDuration(player.duration * ratio * 1000),
+  };
+}
+function cancelScrub() {
+  hoverTime.value = null;
+  scrubbing.value = null;
+}
+
+function commitScrub() {
+  const target = scrubbing.value;
+  cancelScrub();
+  if (target !== null) player.seek(target);
+}
+watch([() => player.current?.id, artwork], cancelScrub);
+
 const quiet = computed(() => !props.preview && ui.settings.miniHoverControls && player.isPlaying);
 const vizCanvas = ref<HTMLCanvasElement | null>(null);
-useVisualizer(vizCanvas, () => ui.settings.miniVisualizer && ui.settings.animations, { bars: 56, accent: () => palette.value?.accent });
+const showVisualizer = computed(() => ui.settings.miniVisualizer && creative.motionAllowed);
+useVisualizer(vizCanvas, () => showVisualizer.value, { mode: "trace", bars: 36 });
 
 const rootStyle = computed(() => ({
   "--mini-h": props.preview ? `${ui.settings.miniHeight}px` : "100vh",
+  "--mini-w": props.preview ? `${ui.settings.miniWidth}px` : "100vw",
+  "--mini-count": miniButtons.value.length,
   "--mini-art-accent": palette.value?.accent,
+  "--mini-ink": palette.value?.dark,
 }));
 
 function onKey(event: KeyboardEvent) {

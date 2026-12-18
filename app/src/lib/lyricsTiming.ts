@@ -19,6 +19,10 @@ export function activeLyricIndex(lines: ReadonlyArray<{ time_ms: number }>, cloc
   return low - 1;
 }
 
+export function plainLyricLine(text: string): string {
+  return text.replace(/<\d+:\d{1,2}(?:[.,:]\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+}
+
 export function lyricAtPosition(
   lyrics: import('@/api/types').Lyrics | null | undefined, trackId: string, clockMs: number,
 ): string {
@@ -27,6 +31,6 @@ export function lyricAtPosition(
   const line = lyrics.lines[index];
   if (!line || typeof line.text !== 'string') return '';
   if (!lyrics.lines[index + 1] && clockMs - line.time_ms > 12_000) return '';
-  const text = line.text.replace(/<\d+:\d{1,2}(?:[.:]\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+  const text = plainLyricLine(line.text);
   return /^\[[^\]]+\]$/.test(text) ? '' : text;
 }

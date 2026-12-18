@@ -72,6 +72,7 @@ export interface InterfaceSettings {
   coverStyle: CoverStyle;
   glass: boolean;
   glassBlur: number;
+  economyMode: boolean;
   animations: boolean;
   thinScrollbar: boolean;
   showPlaylistCovers: boolean;
@@ -80,6 +81,7 @@ export interface InterfaceSettings {
   miniButtons: MiniButtonSlots;
   playerOrder: PlayerButtonId[];
   miniOrder: MiniButtonId[];
+  playerLayout: "classic" | "inline";
   playerHeight: number;
   playerCoverSize: number;
   playerIconSize: number;
@@ -88,8 +90,10 @@ export interface InterfaceSettings {
   playerProgressWidth: number;
   playerProgressThickness: number;
   playerShowTimes: boolean;
+  playerRemainingTime: boolean;
   playerEditMode: boolean;
   playerMetaWidth: number;
+  miniLayout: "classic" | "cover";
   miniShowTime: boolean;
   miniPinned: boolean;
   miniLyricsVisible: boolean;
@@ -199,6 +203,7 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   coverStyle: "soft",
   glass: true,
   glassBlur: 24,
+  economyMode: false,
   animations: true,
   thinScrollbar: false,
   showPlaylistCovers: true,
@@ -207,6 +212,7 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   miniButtons: { ...defaultMiniButtons },
   playerOrder: [...playerButtonOrder],
   miniOrder: [...miniButtonOrder],
+  playerLayout: "classic",
   playerHeight: 78,
   playerCoverSize: 48,
   playerIconSize: 18,
@@ -215,8 +221,10 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   playerProgressWidth: 100,
   playerProgressThickness: 4,
   playerShowTimes: true,
+  playerRemainingTime: false,
   playerEditMode: false,
   playerMetaWidth: 260,
+  miniLayout: "classic",
   miniShowTime: true,
   miniPinned: false,
   miniLyricsVisible: false,

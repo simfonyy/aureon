@@ -2,6 +2,16 @@
   <section id="settings-player" class="settings-group">
     <div class="settings-subgroup">
       <div class="settings-subgroup-head"><h3>Нижняя панель</h3></div>
+      <div class="setting-row" data-setting="Вид нижнего плеера">
+        <div class="setting-copy"><b>Вид нижнего плеера</b></div>
+        <div class="settings-choice player-view-choice" role="group" aria-label="Вид нижнего плеера">
+          <button v-for="item in layouts" :key="item.id" type="button"
+            :class="{ on: ui.settings.playerLayout === item.id }" :aria-pressed="ui.settings.playerLayout === item.id"
+            @click="ui.set('playerLayout', item.id)">
+            <Icon :name="item.icon" :size="18" />{{ item.name }}
+          </button>
+        </div>
+      </div>
       <div class="setting-row">
         <div class="setting-copy">
           <b>Кнопки и размеры</b>
@@ -13,8 +23,9 @@
       </div>
       <SettingToggle
         label="Визуализатор"
-        description="Показывать звуковую волну над полосой прогресса."
-        :model-value="ui.settings.playerVisualizer"
+        :disabled="ui.settings.economyMode"
+        :description="ui.settings.economyMode ? 'Приостановлен в экономрежиме.' : 'Показывать, как меняется звук, на шкале трека.'"
+        :model-value="!ui.settings.economyMode && ui.settings.playerVisualizer"
         @update:model-value="ui.set('playerVisualizer', $event)"
       />
 
@@ -35,13 +46,14 @@
     <div class="settings-subgroup">
       <div class="settings-subgroup-head"><h3>Полноэкранный плеер</h3></div>
       <SettingToggle
-        :model-value="ui.settings.musicVideoBackground"
+        :model-value="ui.videoBackgroundEnabled"
         label="Клип на фоне плеера"
-        description="В большой обложке и за текстом песни. Звук остаётся от трека."
+        :disabled="ui.settings.economyMode"
+        :description="ui.settings.economyMode ? 'В экономрежиме клипы открываются только вручную.' : 'В большой обложке и за текстом песни. Звук остаётся от трека.'"
         @update:model-value="ui.set('musicVideoBackground', $event)"
       />
       <SettingSlider
-        v-if="ui.settings.musicVideoBackground"
+        v-if="ui.videoBackgroundEnabled"
         label="Размытие клипа"
         description="Для полноэкранного плеера и экрана текста."
         :model-value="ui.settings.musicVideoBlur"
@@ -115,7 +127,7 @@
       <div class="setting-row">
         <div class="setting-copy">
           <b>Сбросить раскладку кнопок</b>
-          <span>Кнопки плеера и мини-плеера вернутся на свои места.</span>
+          <span>Вернуть исходное расположение кнопок нижней панели.</span>
         </div>
         <button
           class="settings-reset-button"
@@ -138,6 +150,10 @@ import SettingToggle from "@/components/settings/SettingToggle.vue";
 import { useUiStore } from "@/stores/ui/index";
 
 const ui = useUiStore();
+const layouts = [
+  { id: "classic", name: "Классика", icon: "playerClassic" },
+  { id: "inline", name: "В строку", icon: "playerInline" },
+] as const;
 
 type QueueEnd = "stop" | "repeat" | "wave";
 

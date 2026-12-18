@@ -34,12 +34,10 @@
             @click="openPlaylist(playlist)"
           >
             <span class="home-quick-art">
-              <img
+              <CoverThumb
                 v-if="playlist.cover_url && !failedCovers.has(playlist.cover_url)"
                 :src="playlist.cover_url"
-                alt=""
                 loading="lazy"
-                decoding="async"
                 draggable="false"
                 @error="failedCovers.add(playlist.cover_url)"
               />
@@ -69,13 +67,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from "vue";
-import Draggable from "vuedraggable";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, useId } from "vue";
 import type { Playlist } from "@/api/types";
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from "@/components/Icon.vue";
 import { useLibraryStore } from "@/stores/library";
 import { useUiStore } from "@/stores/ui";
 
+const Draggable = defineAsyncComponent(() => import("vuedraggable"));
 const props = defineProps<{ playlists: Playlist[]; showWave: boolean }>();
 const emit = defineEmits<{
   "open-wave": [];
@@ -91,7 +90,7 @@ const reducedMotion = ref(false);
 const announcement = ref("");
 let suppressClickUntil = 0;
 let media: MediaQueryList | undefined;
-const motionEnabled = computed(() => ui.settings.animations && !reducedMotion.value);
+const motionEnabled = computed(() => ui.motionEnabled && !reducedMotion.value);
 
 const pinnedPlaylists = computed<Playlist[]>({
   get() {

@@ -62,7 +62,7 @@ const props = defineProps<{ id: string; label: string; moreLabel?: string }>();
 const emit = defineEmits<{ more: [] }>();
 const ui = useUiStore();
 const reducedMotion = ref(false);
-const instant = computed(() => !ui.settings.animations || reducedMotion.value);
+const instant = computed(() => !ui.motionEnabled || reducedMotion.value);
 const headingId = computed(() => `home-shelf-${props.id}-heading`);
 const viewportId = computed(() => `home-shelf-${props.id}-viewport`);
 const ready = ref(false);

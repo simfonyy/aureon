@@ -1,7 +1,14 @@
 <template>
   <section id="settings-layout" class="settings-group">
-    <div v-if="!phoneLayout" class="wave-designer" :class="{ active: ui.settings.homeWavePinned }">
-      <div v-if="ui.settings.homeWavePinned" class="wave-preview"
+    <SettingToggle
+      class="economy-toggle"
+      label="Экономрежим"
+      :description="ui.settings.economyMode ? 'Кеш уменьшен, сфера и фоновые клипы отключены. Через 10 секунд без действий плеер освобождает часть памяти.' : 'Экономит память во время прослушивания. Отключает сферу, анимации и фоновые клипы. Качество звука сохраняется.'"
+      :model-value="ui.settings.economyMode"
+      @update:model-value="ui.set('economyMode', $event)"
+    />
+    <div v-if="!phoneLayout" class="wave-designer" :class="{ active: showSphere }">
+      <div v-if="showSphere" class="wave-preview"
         @pointerenter="preview = true" @pointerleave="preview = false">
         <WaveArtwork :animated="ui.settings.animations && preview" :playing="player.isPlaying"
           :suspended="player.fullscreen || player.showLyrics" :track="trackKey" :palette="colors" />
@@ -9,10 +16,10 @@
       <div class="wave-options">
         <SettingToggle label="Моя волна на главной" description="Закрепить станцию над новыми релизами."
           :model-value="ui.settings.homeWavePinned" @update:model-value="ui.set('homeWavePinned', $event)" />
-        <SettingToggle v-if="ui.settings.homeWavePinned" label="Цвета обложки"
+        <SettingToggle v-if="showSphere" label="Цвета обложки"
           description="Подбирать оттенки сферы по обложке трека. Ручной выбор цвета отключит подбор."
           :model-value="ui.settings.waveCoverColors" @update:model-value="ui.set('waveCoverColors', $event)" />
-        <div v-if="ui.settings.homeWavePinned" class="wave-swatches" role="group" aria-label="Свои цвета" data-setting="Свои цвета">
+        <div v-if="showSphere" class="wave-swatches" role="group" aria-label="Свои цвета" data-setting="Свои цвета">
           <ColorField v-for="field in waveColors" :key="field.key" :label="field.label"
             :value="ui.settings[field.key]" @change="setWaveColor(field.key, $event)" />
         </div>
@@ -78,9 +85,10 @@
     <div class="settings-subgroup">
       <div class="settings-subgroup-head"><h3>Движение</h3></div>
       <SettingToggle
-        :model-value="ui.settings.animations"
+        :model-value="ui.motionEnabled"
         label="Анимации интерфейса"
-        description="Плавное появление меню и переходы между страницами."
+        :disabled="ui.settings.economyMode"
+        :description="ui.settings.economyMode ? 'Приостановлены в экономрежиме.' : 'Плавное появление меню и переходы между страницами.'"
         @update:model-value="ui.set('animations', $event)"
       />
     </div>
@@ -90,14 +98,14 @@
 <script setup lang="ts">
 import { useWavePalette } from "@/components/home/useWavePalette";
 import { usePlayerStore } from "@/stores/player";
-import { ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { phoneLayout } from "@/lib/phoneLayout";
 import SettingToggle from "../SettingToggle.vue";
 import SettingSlider from "@/components/settings/SettingSlider.vue";
 import type { CoverStyle, Density } from "@/stores/ui/index";
 import { useUiStore } from "@/stores/ui/index";
 
-import WaveArtwork from '@/components/home/WaveArtwork.vue';
+const WaveArtwork = defineAsyncComponent(() => import('@/components/home/WaveArtwork.vue'));
 import ColorField from '../ColorField.vue';
 
 const waveColors = [
@@ -107,6 +115,7 @@ const waveColors = [
 ] as const;
 const ui = useUiStore();
 const player = usePlayerStore();
+const showSphere = computed(() => ui.settings.homeWavePinned && !ui.settings.economyMode);
 const { colors, trackKey } = useWavePalette();
 const preview = ref(false);
 
@@ -202,6 +211,12 @@ const coverStyles: Array<{ value: CoverStyle; label: string }> = [
 </script>
 
 <style scoped lang="scss">
+.economy-toggle {
+  margin-bottom: 18px;
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.economy-toggle[aria-checked=true] :deep(b) { color: var(--accent); }
 .wave-designer.active {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(160px, 28cqi, 232px);

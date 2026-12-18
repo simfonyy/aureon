@@ -37,6 +37,8 @@ test('search finds specific controls, including aliases and embedded options', (
   assert.deepEqual(search('несуществующаянастройка'), []);
   assert.equal(normalizeSetting('  ТЁМНО‐СИНИЙ  '), 'темно синий');
   for (const [query, id, label] of [
+    ['экономия памяти', 'layout', 'Экономрежим'],
+    ['ram', 'layout', 'Экономрежим'],
     ['БИТРЕЙТ', 'audio', 'Качество воспроизведения'],
     ['кроссфейд', 'audio', 'Плавные переходы'],
     ['цвет выделения', 'theme', 'Цвет выделения'],

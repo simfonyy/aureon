@@ -113,6 +113,13 @@
     &.on { background: var(--fg); color: var(--bg); }
   }
 }
+.settings-choice.player-view-choice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
 .settings-content .setting-row-column .settings-choice { align-self: flex-start; }
 
 .settings-content .setting-slider-control {

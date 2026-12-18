@@ -16,12 +16,13 @@
         <ExtraLyricsSources :model-value="ui.settings.lyricsSource" @select="ui.set('lyricsSource', $event)" />
       </div>
     </div>
+    <EconomyNotice>Подсвечивается вся строка. Фоны и эффекты приостановлены.</EconomyNotice>
     <div class="lyrics-design">
       <div class="lettering" :style="{ textAlign: ui.settings.lyricsAlign }"
-        :class="{ glow: ui.settings.lyricsGlow }" aria-label="Предпросмотр текста">
-        <img v-if="ui.settings.lyricsBackdrop === 'cover' && player.current?.cover_url"
+        :class="{ glow: !ui.settings.economyMode && ui.settings.lyricsGlow }" aria-label="Предпросмотр текста">
+        <img v-if="!ui.settings.economyMode && ui.settings.lyricsBackdrop === 'cover' && player.current?.cover_url"
           :src="player.current.cover_url" alt="" decoding="async" />
-        <div v-else-if="ui.settings.lyricsBackdrop === 'gradient'" class="color-wash" :style="style" />
+        <div v-else-if="!ui.settings.economyMode && ui.settings.lyricsBackdrop === 'gradient'" class="color-wash" :style="style" />
         <span v-for="(line, index) in example" :key="index" :title="line">{{ line }}</span>
       </div>
       <div class="type-tools">
@@ -112,7 +113,7 @@
           @update:model-value="ui.set('lyricsInactive', $event)"
         />
 
-        <SettingSlider
+        <SettingSlider v-if="!ui.settings.economyMode"
           label="Размытие строк"
           :model-value="ui.settings.lyricsLineBlur"
           :min="0"
@@ -123,7 +124,7 @@
         />
       </div>
     </div>
-    <SettingsDetails label="Фон и эффекты">
+    <SettingsDetails v-if="!ui.settings.economyMode" label="Фон и эффекты">
       <div class="setting-row">
         <div class="setting-copy">
           <b>Фон панели</b><span>Что показывать за текстом.</span>
@@ -163,13 +164,6 @@
       />
 
       <SettingToggle
-        :model-value="ui.settings.lyricsShowArtwork"
-        label="Большая обложка"
-        description="Показывать обложку рядом с текстом."
-        @update:model-value="ui.set('lyricsShowArtwork', $event)"
-      />
-
-      <SettingToggle
         :model-value="ui.settings.lyricsGlow"
         label="Свечение активной строки"
         description="Мягкий свет вокруг текущей строки."
@@ -192,6 +186,12 @@
     </SettingsDetails>
     <SettingsDetails label="Караоке и управление">
       <SettingToggle
+        :model-value="ui.settings.lyricsShowArtwork"
+        label="Большая обложка"
+        description="Показывать обложку рядом с текстом."
+        @update:model-value="ui.set('lyricsShowArtwork', $event)"
+      />
+      <SettingToggle v-if="!ui.settings.economyMode"
         :model-value="ui.settings.lyricsHighlight === 'karaoke'"
         label="Караоке по словам"
         description="При выключении подсвечивается вся активная строка."
@@ -273,6 +273,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import EconomyNotice from "../EconomyNotice.vue";
 import { usePlayerStore } from "@/stores/player";
 import { useCoverPalette } from "@/composables/useCoverPalette";
 import SettingsDetails from "../SettingsDetails.vue";

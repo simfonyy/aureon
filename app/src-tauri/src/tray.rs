@@ -12,9 +12,13 @@ pub fn close_to_tray() -> bool {
     CLOSE_TO_TRAY.load(Ordering::Relaxed)
 }
 
-fn reveal<R: Runtime>(app: &AppHandle<R>) {
+pub fn reveal<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
+        if window.show().is_err() {
+            return;
+        }
+        #[cfg(windows)]
+        crate::webview_budget::tray(app, false);
         let _ = window.unminimize();
         let _ = window.set_focus();
         let _ = app.emit("app://shown", ());
@@ -23,7 +27,11 @@ fn reveal<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
+        if window.hide().is_err() {
+            return;
+        }
+        #[cfg(windows)]
+        crate::webview_budget::tray(app, true);
         let _ = app.emit("app://hidden", ());
     }
 }

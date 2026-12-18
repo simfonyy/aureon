@@ -58,11 +58,12 @@ async function fixture(native = async (command,{id}) => command === 'library_tra
       // Discord status stays in the native process, unlike catalog endpoints.
       if(name === 'discordPresenceStatus')return {connected:false,user:null,lastError:null};
       apiCalls.push([name,args]);
+      if(name === 'stream' && /^900\d+$/.test(args[0]))return {url:'audio:'+args[0]};
       if(name === 'aiCheckTracks')return [];
       if(name === 'wave')return {tracks:[],radio_session_id:null,batch_id:null};
       throw new Error(`Unexpected catalog call: ${String(name)}`);
     } }),
-    primeAudio() {}, usePrimedAudio: () => false, useRecentMusicStore: () => ({ accountKey: "" }),
+    primeAudio() {}, setAudioEconomy() {}, usePrimedAudio: () => false, useRecentMusicStore: () => ({ accountKey: "" }),
     bindMediaSession(){}, cancelFade(){}, currentLevel:()=>0, ensureAnalyser(){},
     fadeIn:async()=>{}, fadeOut:async()=>{}, fadeTo:async()=>{}, resumeAudioContext(){}, resumeOnGesture(){},
     isCurrentToken:request => request === token, nextSourceToken:()=>++token,
@@ -193,4 +194,33 @@ test('wave continuation omits local entries from the server queue when online an
     }
     assert.deepEqual(f.censorCalls,[]); assert.deepEqual(f.lyricsHttpCalls,[]);
   } finally { f.dispose(); }
+});
+
+test('releasing memory preserves the current track, queue and original order even beyond 120 songs', async () => {
+  const f = await fixture();
+  try {
+    const queue = Array.from({length: 300}, (_, n) => track(n));
+    const sourceQueue = [...queue].reverse();
+    f.player.$patch({queue: [...queue], sourceQueue: [...sourceQueue], index: 180, current: queue[180]});
+    f.player.releaseMemory();
+    assert.equal(f.player.current.id, localId(180));
+    assert.equal(f.player.index, 180);
+    assert.deepEqual(f.player.queue.map(t => t.id), queue.map(t => t.id));
+    assert.deepEqual(f.player.sourceQueue.map(t => t.id), sourceQueue.map(t => t.id));
+  } finally { f.dispose(); }
+});
+
+test('economy keeps next-track preparation but stops the second speculative download', async () => {
+  for (const economyMode of [true, false]) {
+    const f = await fixture();
+    try {
+      Object.assign(f.settings, { economyMode, preferLocalFiles:false, censorBypass:false });
+      f.player.queue = [1,2,3,4].map(n => ({...track(n),id:String(90000 + n)}));
+      f.player.index = 0;
+      await f.player.prefetchNext();
+      const calls = name => f.apiCalls.filter(([key]) => key === name).map(([,args]) => args[0]);
+      assert.deepEqual(calls('stream'), economyMode ? ['90002'] : ['90002','90003']);
+      assert.deepEqual(calls('prefetchStream'), economyMode ? [] : ['audio:90003']);
+    } finally { f.dispose(); }
+  }
 });

@@ -3,7 +3,12 @@ import { spectrumBands, smoothSpectrum } from "@/lib/spectrum";
 import { audioSampleRate, frequencyData } from "@/lib/audio";
 import { usePlayerStore } from "@/stores/player/index";
 
-interface VisualizerOptions { bars?: number; accent?: () => string | undefined; mode?: "trace" | "bars" }
+interface VisualizerOptions {
+  bars?: number;
+  accent?: () => string | undefined;
+  mode?: "trace" | "bars" | "signal";
+  progress?: () => number;
+}
 
 
 export function useVisualizer(canvas: Ref<HTMLCanvasElement | null>, enabled: () => boolean, options: VisualizerOptions = {}) {
@@ -48,32 +53,35 @@ export function useVisualizer(canvas: Ref<HTMLCanvasElement | null>, enabled: ()
     const slot = w / count, bw = Math.max(1, Math.min(4, slot * .48));
     const maxHeight = Math.max(0, h - 4);
     const center = h / 2;
-    if (!gradient) {
+    if (!signal && !gradient) {
       gradient = ctx.createLinearGradient(0, center - maxHeight / 2, 0, center + maxHeight / 2);
       gradient.addColorStop(0, accent);
       gradient.addColorStop(.5, accent);
       gradient.addColorStop(1, 'transparent');
     }
-    ctx.fillStyle = gradient;
+    const played = (options.progress?.() ?? 1) * count;
+    ctx.fillStyle = signal ? accent : gradient ?? accent;
     for (let i = 0; i < count; i++) {
       const next = levels[i] ?? 0;
       if (next < .006) continue;
       const edge = edgeFactors[i];
       const bh = Math.min(maxHeight, Math.max(2, next * maxHeight * edge));
-      ctx.globalAlpha = (.4 + next * .55) * edge;
+      const intensity = .46 + .54 * Math.max(0, Math.min(1, played - i));
+      ctx.globalAlpha = (.4 + next * .55) * edge * intensity;
       ctx.beginPath(); ctx.roundRect(i * slot + (slot - bw) / 2, center - bh / 2, bw, bh, Math.min(bw / 2, bh / 2)); ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
 
   const trace = options.mode === "trace";
+  const signal = options.mode === "signal";
   const shouldRender = () => visible && width > 0 && height > 0 && enabled() && !document.hidden && !reduced;
 
   function frame(now: number) {
     if (!shouldRender()) { stop(); return; }
     const el = canvas.value, ctx = el?.getContext("2d");
     if (!el || !ctx) { stop(); return; }
-    if (last && now - last < (trace ? 1000 / 60 - 1 : 1000 / 40 - 1)) { raf = requestAnimationFrame(frame); return; }
+    if (last && now - last < (trace || signal ? 1000 / 60 - 1 : 1000 / 40 - 1)) { raf = requestAnimationFrame(frame); return; }
     const dt = last ? Math.min((now - last) / 1000, .1) : 1 / 30; last = now;
     const w = width, h = height;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -82,7 +90,7 @@ export function useVisualizer(canvas: Ref<HTMLCanvasElement | null>, enabled: ()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     if (!w || !h) { stop(); return; }
     if (!colorAt || now - colorAt > 500) {
-      const color = options.accent?.() || (trace
+      const color = options.accent?.() || (trace || signal
         ? getComputedStyle(el).color
         : getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()) || "#a77cff";
       if (color !== accent) gradient = undefined;

@@ -14,6 +14,14 @@
   backdrop-filter: none;
 }
 
+html.economy {
+  .fs-player, .lyrics-wrap { background: #0c0c0e; }
+  .app-shell.lyrics-open :is(.sidebar, .topbar) { background: var(--bg) !important; }
+  .fs-player, .lyrics-wrap, .app-shell, .q-menu, .q-dialog {
+    &, *, *::before, *::after { backdrop-filter: none !important; }
+  }
+  .setting-row:disabled { opacity: .62; cursor: default; }
+}
 .no-motion *,
 .no-motion *::before,
 .no-motion *::after {

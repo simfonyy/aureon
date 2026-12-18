@@ -6,7 +6,7 @@
       <img v-if="track.cover_url" :key="track.cover_url" :src="track.cover_url" alt="" decoding="async" />
       <Icon v-else key="fallback" name="note" :size="58" />
     </Transition>
-    <MusicClipBackdrop v-if="active" class="phone-clip" :track="track" :active="!player.loading"
+    <MusicClipBackdrop v-if="active && !ui.settings.economyMode" class="phone-clip" :track="track" :active="!player.loading"
       :enabled="enabled" :alignment-allowed="!player.censorReplaced && !player.playingLocal"
       :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate"
       :pending-resume="player.pendingResume" @ready="ready = $event" @loading="loading = $event" @error="failed" />
@@ -14,7 +14,7 @@
       :aria-label="expanded ? 'Управление клипом' : 'Развернуть клип'" @click="surfaceTap">
       <span v-if="!expanded" class="phone-clip-expand"><Icon name="expand" :size="18" /></span>
     </button>
-    <button v-if="available && !expanded" class="phone-clip-switch" type="button"
+    <button v-if="available && !expanded && !ui.settings.economyMode" class="phone-clip-switch" type="button"
       :aria-label="enabled ? 'Вернуть обложку' : 'Включить клип'" :aria-pressed="enabled" @click="toggleClip">
       <q-spinner v-if="loading" size="17px" /><Icon v-else name="musicVideo" :size="18" />
     </button>
@@ -56,13 +56,13 @@ let motion: Animation | undefined;
 const trackId = computed(() => musicTrackId(props.track.id));
 const available = computed(() => hasMusicClips(props.track) || Boolean(trackId.value && clips.knownClipIds[trackId.value]?.length));
 
-watch(() => [props.track.id, props.active] as const, () => {
+watch(() => [props.track.id, props.active, ui.settings.economyMode] as const, () => {
   motion?.cancel();
   expanded.value = false;
   ready.value = false;
   controls.value = false;
   enabled.value = ui.settings.musicVideoBackground;
-  if (props.active && !hasMusicClips(props.track)) void clips.lookup(props.track);
+  if (!ui.settings.economyMode && props.active && !hasMusicClips(props.track)) void clips.lookup(props.track);
 }, { immediate: true });
 
 function toggleClip() {
@@ -87,7 +87,7 @@ watch(ready, value => {
 function animateFrame(collapsing: boolean) {
   const node = art.value;
   const frame = node?.parentElement?.getBoundingClientRect();
-  if (!node || !frame || !ui.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!node || !frame || !ui.motionEnabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const bounds = node.getBoundingClientRect();
   const side = Math.min(frame.width, frame.height, 410) * (player.isPlaying ? 1 : .94);
   const x = frame.left - bounds.left + (frame.width - side) / 2;

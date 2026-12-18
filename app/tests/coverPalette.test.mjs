@@ -28,6 +28,15 @@ test('cover colors keep text readable for bright, dark, saturated and monochrome
   assert.equal(palette.paletteFromColors([[255, 255, 255]]).accent, '#ffffff');
 });
 
+test('a saturated shadow or highlight cannot wash out the artwork accent', () => {
+  for (const extreme of [[5, 1, 0], [255, 252, 249]]) {
+    const colors = palette.paletteFromColors([extreme, [164, 95, 58], [20, 21, 22]]);
+    assert.equal(colors.accent, '#a45f3a');
+    assert.deepEqual(rgb(colors.dominant), extreme);
+    assert.equal(palette.paletteFromColors([[148, 64, 177], extreme]).accent, '#9440b1');
+  }
+});
+
 test('missing colors leave existing theme variables untouched and invalid samples are ignored', () => {
   assert.equal(palette.paletteFromColors([]), null);
   assert.equal(palette.paletteFromColors([[Number.NaN, 0, 0], [], undefined]), null);
@@ -100,7 +109,9 @@ test('a failed anonymous image request does not escape the default extraction lo
 
 test('changing cover or leaving the view rejects late palette results', async t => {
   const pending = new Map();
+  const settings = vue.reactive({ economyMode: false });
   globalThis.paletteViewFixture = {
+    useUiStore: () => ({ settings }),
     vue,
     getCoverPalette: source => new Promise(resolve => pending.set(source, resolve)),
     coverPaletteStyle: palette.coverPaletteStyle,
@@ -108,6 +119,7 @@ test('changing cover or leaving the view rejects late palette results', async t 
   t.after(() => { delete globalThis.paletteViewFixture; });
   const source = await readFile(new URL('../src/composables/useCoverPalette.ts', import.meta.url), 'utf8');
   const compiled = compile(source)
+    .replace("import { useUiStore } from '@/stores/ui';", "const { useUiStore } = globalThis.paletteViewFixture;")
     .replace(/import\s*\{([^}]+)\}\s*from\s*['"]vue['"];?/g, (_, names) => `const {${names}} = globalThis.paletteViewFixture.vue;`)
     .replace(/import\s*\{([^}]+)\}\s*from\s*['"]@\/lib\/coverPalette['"];?/g, (_, names) => `const {${names}} = globalThis.paletteViewFixture;`);
   const { useCoverPalette } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
@@ -126,7 +138,15 @@ test('changing cover or leaving the view rejects late palette results', async t 
   assert.equal(result.palette.value, null);
   assert.equal(result.pending.value, false);
   assert.deepEqual(result.style.value, {});
-  url.value = 'third'; await vue.nextTick(); scope.stop();
+  url.value = 'late'; await vue.nextTick();
+  settings.economyMode = true; await vue.nextTick();
+  pending.get('late')(second); await flush();
+  assert.equal(result.palette.value, null);
+  url.value = 'third'; await vue.nextTick();
+  assert.equal(pending.has('third'), false);
+  settings.economyMode = false; await vue.nextTick();
+  assert.equal(pending.has('third'), true);
+  scope.stop();
   pending.get('third')(second); await flush();
   assert.equal(result.palette.value, null);
   assert.equal(result.pending.value, false);

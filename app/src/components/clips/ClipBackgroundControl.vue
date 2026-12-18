@@ -31,10 +31,10 @@ function toggle() {
   if (!ui.settings.musicVideoBackground) enable();
   else { dismiss(); ui.set('musicVideoBackground', false); }
 }
-watch(() => [id.value, props.active] as const, () => {
-  if (props.active && id.value && !hasMusicClips(props.track)) void clips.lookup(props.track);
+watch(() => [id.value, props.active, ui.settings.economyMode] as const, () => {
+  if (!ui.settings.economyMode && props.active && id.value && !hasMusicClips(props.track)) void clips.lookup(props.track);
 }, { immediate: true });
-watch(() => [id.value, available.value, props.active, ui.settings.musicVideoBackground] as const, ([trackId, hasClip, active, enabled]) => {
+watch(() => [id.value, available.value, props.active && !ui.settings.economyMode, ui.settings.musicVideoBackground] as const, ([trackId, hasClip, active, enabled]) => {
   dismiss();
   if (!props.showHint || !trackId || !hasClip || !active || enabled || hintedTracks.has(trackId)) return;
   hintedTracks.add(trackId);
@@ -55,7 +55,7 @@ onBeforeUnmount(dismiss);
 </script>
 
 <template>
-  <span v-if="available && active" class="clip-background-control" data-no-drag>
+  <span v-if="available && active && !ui.settings.economyMode" class="clip-background-control" data-no-drag>
     <button type="button" class="clip-background-button" :class="{ on: ui.settings.musicVideoBackground }" :aria-label="label" :aria-pressed="ui.settings.musicVideoBackground" @click.stop="toggle">
       <Icon name="musicVideo" :size="18" />
       <q-tooltip v-if="!hint">{{ label }}</q-tooltip>

@@ -29,7 +29,7 @@
             @click="player.setPlaying(true)"
           >
             <span class="home-resume-cover">
-              <img v-if="player.current.cover_url" :src="player.current.cover_url" alt="" />
+              <CoverThumb :limit="200" v-if="player.current.cover_url" :src="player.current.cover_url" />
               <Icon v-else name="album" :size="23" />
             </span>
             <span class="home-resume-copy">
@@ -58,7 +58,7 @@
               :data-home-album-cover="p.kind === 'album' ? String(p.id) : undefined"
               :style="p.color ? { background: p.color } : {}">
               <button class="home-cover-open" type="button" :aria-label="`Открыть: ${p.name}`" @click="openPick(p, $event)">
-                <img v-if="p.cover_url" loading="lazy" decoding="async" :src="p.cover_url" alt="" />
+                <CoverThumb :limit="200" v-if="p.cover_url" loading="lazy" :src="p.cover_url" />
                 <Icon v-else :name="p.kind === 'artist' ? 'person' : 'album'" :size="38" class="faint" />
               </button>
               <HomePlayingBadge v-if="p.kind === 'album' && String(player.current?.album_id) === String(p.id)" />
@@ -100,7 +100,7 @@
           <div v-for="w in waves" :key="w.id" class="home-station">
             <button class="home-station-open" type="button" @click="playWave(w)">
               <span class="home-station-art" :style="w.color ? { background: w.color } : {}">
-                <img v-if="w.cover_url" loading="lazy" decoding="async" :src="w.cover_url" alt="" />
+                <CoverThumb :limit="200" v-if="w.cover_url" loading="lazy" :src="w.cover_url" />
                 <Icon v-else name="wave" :size="24" />
                 <span class="home-station-play"><Icon name="play" :size="18" /></span>
               </span>
@@ -136,7 +136,7 @@
             <div v-for="pl in otherPlaylists" :key="pl.kind" class="home-playlist-tile">
               <button class="home-playlist-open" type="button" @click="openPlaylist(pl)">
                 <span class="home-playlist-art">
-                  <img v-if="pl.cover_url" loading="lazy" decoding="async" :src="pl.cover_url" alt="" />
+                  <CoverThumb :limit="200" v-if="pl.cover_url" loading="lazy" :src="pl.cover_url" />
                   <Icon v-else name="queue" :size="22" />
                 </span>
                 <span class="home-playlist-copy">
@@ -161,7 +161,7 @@
 
 <script setup lang="ts">
 function lightCover(event: PointerEvent) {
-  if (event.pointerType === 'touch' || !(event.target instanceof Element)) return;
+  if (document.documentElement.classList.contains('no-motion') || event.pointerType === 'touch' || !(event.target instanceof Element)) return;
   const card = event.target.closest<HTMLElement>('.home-card-art, .sleeve, .recent-grid > button');
   if (!card || (event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) return;
   const box = card.getBoundingClientRect();
@@ -173,6 +173,7 @@ import { useRouter } from "vue-router";
 import { Notify } from "quasar";
 import { api } from "@/api/client";
 import type { DiscoveryAlbum, Playlist, Track, WheelItem } from "@/api/types";
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from "@/components/Icon.vue";
 import LibraryHint from "@/components/library/LibraryHint.vue";
 import { useWorkspaceToolsStore } from "@/stores/workspaceTools";

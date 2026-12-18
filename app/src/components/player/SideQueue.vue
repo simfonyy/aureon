@@ -8,7 +8,7 @@
     </header>
     <div v-if="player.current" class="queue-playing">
       <button type="button" class="cover" aria-label="Открыть большой плеер" @click="player.openFullscreen()">
-        <img v-if="player.current.cover_url" :src="player.current.cover_url" decoding="async" alt="" />
+        <CoverThumb v-if="player.current.cover_url" :src="player.current.cover_url" />
         <Icon v-else name="note" :size="24" />
         <Icon name="expand" :size="16" class="expand" />
       </button>
@@ -29,7 +29,7 @@
           <button type="button" class="queue-start" :aria-label="index === player.index && player.isPlaying ? 'Пауза' : 'Включить ' + track.title"
             :aria-current="index === player.index ? 'true' : undefined" @click="jump(index)">
             <span class="cover">
-              <img v-if="track.cover_url" :src="track.cover_url" decoding="async" alt="" />
+              <CoverThumb v-if="track.cover_url" :src="track.cover_url" />
               <Icon v-else name="note" :size="15" />
               <span class="queue-action"><Icon :name="index === player.index && player.isPlaying ? 'pause' : 'play'" :size="16" /></span>
             </span>
@@ -55,6 +55,7 @@ import { ref, watch } from 'vue';
 import type { QVirtualScroll } from 'quasar';
 import { usePlayerStore } from '@/stores/player/index';
 import { artistNames, formatDuration } from '@/lib/format';
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from '@/components/Icon.vue';
 import ArtistsLine from '@/components/ArtistsLine.vue';
 import TrackMenu from '@/components/TrackMenu.vue';

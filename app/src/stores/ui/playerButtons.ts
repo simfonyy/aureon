@@ -41,9 +41,9 @@ export interface PlayerButtonMeta {
 export const playerButtonCatalog: PlayerButtonMeta[] = [
   {
     id: "play",
-    label: "Play / Pause",
+    label: "Воспроизведение",
     icon: "play",
-    hint: "Всегда в центре",
+    hint: "Пуск и пауза",
     locked: true,
   },
   { id: "prev", label: "Предыдущий", icon: "prev", hint: "Трек назад" },
@@ -82,7 +82,7 @@ export const playerButtonCatalog: PlayerButtonMeta[] = [
     id: "mini",
     label: "Мини-плеер",
     icon: "mini",
-    hint: "Компактное окно поверх",
+    hint: "Открыть компактное окно",
   },
   {
     id: "sleep",
@@ -111,7 +111,7 @@ export const miniButtonCatalog: Array<{
   icon: string;
   locked?: boolean;
 }> = [
-  { id: "play", label: "Play / Pause", icon: "play", locked: true },
+  { id: "play", label: "Воспроизведение", icon: "play", locked: true },
   { id: "prev", label: "Предыдущий", icon: "prev", locked: true },
   { id: "next", label: "Следующий", icon: "next", locked: true },
   { id: "shuffle", label: "Перемешать", icon: "shuffle" },
@@ -138,11 +138,11 @@ export const playerButtonOrder: PlayerButtonId[] = [
 ];
 
 export const miniButtonOrder: MiniButtonId[] = [
-  "like",
-  "shuffle",
   "prev",
   "play",
   "next",
+  "like",
+  "shuffle",
   "repeat",
   "dislike",
   "lyrics",

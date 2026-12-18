@@ -1,7 +1,7 @@
 <template>
   <div
     class="player-bar"
-    :class="{ 'player-edit': editMode, 'player-compact': compact, 'player-auto-meta': ui.settings.playerMetaWidth === 260 }"
+    :class="{ 'player-edit': editMode, 'player-strip': strip, 'player-compact': compact, 'player-auto-meta': ui.settings.playerMetaWidth === 260 }"
     :style="artAccent ? { '--player-art-accent': artAccent } : undefined"
     @contextmenu.prevent="toggleEdit"
   >
@@ -31,17 +31,7 @@
         <div class="player-cover-hover">
           <Icon name="expand" :size="16" />
         </div>
-        <Transition name="pb-cover">
-          <img
-            v-if="player.current?.cover_url"
-            :key="player.current.cover_url"
-            loading="lazy"
-            decoding="async"
-            :src="player.current.cover_url"
-            alt=""
-          />
-          <Icon v-else name="note" :size="18" class="faint" />
-        </Transition>
+        <PlayerArtwork :src="player.current?.cover_url" />
       </button>
 
       <div class="player-meta">
@@ -146,7 +136,7 @@
         <i v-if="caretAt('center', centerButtons.length)" class="pe-caret" />
       </div>
 
-      <PlayerTimeline />
+      <PlayerTimeline :key="strip ? 'inline' : 'classic'" :strip="strip" />
     </div>
 
     <div
@@ -188,12 +178,13 @@ import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import AiTag from "@/components/AiTag.vue";
+import PlayerArtwork from "@/components/player/PlayerArtwork.vue";
 import Icon from "@/components/Icon.vue";
 import PlayerButton from "@/components/player/PlayerButton.vue";
 import PlayerEditor from "@/components/player/PlayerEditor.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import PlayerTimeline from "@/components/player/PlayerTimeline.vue";
-import { getCoverPalette } from "@/lib/coverPalette";
+import { usePlayerPalette } from "@/composables/usePlayerPalette";
 import { ensureAiArtists, isAiArtist } from "@/lib/aiTag";
 import { useLibraryStore } from "@/stores/library";
 import { usePlayerStore } from "@/stores/player/index";
@@ -205,15 +196,8 @@ const player = usePlayerStore();
 const library = useLibraryStore();
 const ui = useUiStore();
 
-const artAccent = ref('');
-
-watch(() => player.current?.cover_url, async (cover, _, onCleanup) => {
-  let current = true;
-  onCleanup(() => { current = false; });
-  if (!cover) { artAccent.value = ''; return; }
-  const palette = await getCoverPalette(cover);
-  if (current) artAccent.value = palette?.accent ?? '';
-}, { immediate: true });
+const palette = usePlayerPalette(() => player.current?.cover_url);
+const artAccent = computed(() => palette.value?.accent);
 
 const primaryArtistId = computed(
   () => player.current?.artists?.[0]?.id ?? null,
@@ -275,18 +259,32 @@ watch(
 
 const screen = useQuasar().screen;
 const compact = computed(() => screen.width <= 1080 && !ui.settings.playerEditMode);
-const inlineRatings = computed(() => !ui.settings.playerEditMode && screen.width >= 940
+const strip = computed(() => ui.settings.playerLayout === "inline" && !ui.settings.playerEditMode && screen.width >= 760);
+const inlineRatings = computed(() => !strip.value && !ui.settings.playerEditMode && screen.width >= 940
   && ui.settings.playerProgressWidth === 100 && ui.settings.playerGap <= 10 && ui.settings.playerIconSize <= 20
   && ui.playerZoneButtons("left").join() === "like,dislike"
   && ui.playerZoneButtons("center").join() === "shuffle,prev,play,next,repeat");
-const metaButtons = computed(() => inlineRatings.value ? [] : ui.playerZoneButtons("left"));
-const leftButtons = computed(() => compact.value ? [] : metaButtons.value);
-const overflowButtons = computed(() => compact.value ? [
-  ...metaButtons.value,
-  ...ui.playerZoneButtons("right").filter(id => id !== 'volume'),
-] : []);
-const centerButtons = computed(() => ui.playerZoneButtons("center"));
-const rightButtons = computed(() => ui.playerZoneButtons("right").filter(id => !compact.value || id === 'volume'));
+const groups = computed(() => {
+  const left = inlineRatings.value ? [] : ui.playerZoneButtons("left");
+  const center = ui.playerZoneButtons("center");
+  const right = ui.playerZoneButtons("right");
+  if (!compact.value) return { left, center, right, overflow: [] };
+  const direct = ["volume"];
+  if (screen.width >= 760) direct.push("mini");
+  if (strip.value) direct.push("prev", "play", "next");
+  const show = (id: PlayerButtonId) => direct.includes(id);
+  const showCenter = (id: PlayerButtonId) => !strip.value || center.length <= 5 || show(id);
+  return {
+    left: left.filter(show),
+    center: center.filter(showCenter),
+    right: right.filter(show),
+    overflow: [...left.filter(id => !show(id)), ...center.filter(id => !showCenter(id)), ...right.filter(id => !show(id))],
+  };
+});
+const leftButtons = computed(() => groups.value.left);
+const centerButtons = computed(() => groups.value.center);
+const rightButtons = computed(() => groups.value.right);
+const overflowButtons = computed(() => groups.value.overflow);
 
 const editMode = computed(() => ui.settings.playerEditMode);
 const dragId = ref<PlayerButtonId | null>(null);

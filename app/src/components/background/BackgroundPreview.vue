@@ -1,6 +1,6 @@
 <template>
   <div ref="root" class="palette-preview" :class="{ 'is-live': live }" :style="colors" role="group" aria-label="Предпросмотр оформления">
-    <LiquidMetalBackground v-if="live" :suspended="!visible || player.fullscreen || player.showLyrics" />
+    <LiquidMetalBackground v-if="live && !ui.settings.economyMode" :suspended="!visible || player.fullscreen || player.showLyrics" />
     <img class="demo-art" :src="cover" alt="" decoding="async" @error="failed = true" />
     <div class="demo-track">
       <div class="demo-meta">
@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useUiStore } from "@/stores/ui";
 import Icon from "@/components/Icon.vue";
 import LiquidMetalBackground from "@/components/LiquidMetalBackground.vue";
 import { useBackgroundStore } from "@/stores/background";
@@ -27,6 +28,7 @@ import { type Palette, isLightColor } from "@/stores/ui/themes";
 
 const props = defineProps<{ palette: Palette | null; accent: string; live: boolean }>();
 const root = ref<HTMLElement | null>(null);
+const ui = useUiStore();
 const player = usePlayerStore();
 const bg = useBackgroundStore();
 const failed = ref(false);

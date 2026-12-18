@@ -3,7 +3,7 @@ import { defineStore } from 'pinia';
 import { invoke } from '@tauri-apps/api/core';
 import { audio, playbackEvents } from '@/lib/audio';
 import { lineWords } from '@/lib/karaoke';
-import { analyzeTrackMusic } from '@/lib/lyricsFx/music';
+import { analyzeTrackMusic, releaseMusicAnalysis } from '@/lib/lyricsFx/music';
 import { fingerprint, makeFxDocument, planAccents, sourceFingerprint, type FxCandidate, type FxDocument } from '@/lib/lyricsFx/planner';
 import type { FxEvent } from '@/lib/lyricsFx/rendererTypes';
 import { usePlayerStore } from './player/index';
@@ -21,10 +21,10 @@ export const useLyricsFxStore=defineStore('lyricsFx',()=>{
   const updateSource=()=>{sourceUrl.value=audio.currentSrc || audio.src};
   reduced.addEventListener('change',updateMotion);
   playbackEvents.addEventListener('playing',updateSource);playbackEvents.addEventListener('loadstart',updateSource);playbackEvents.addEventListener('loadedmetadata',updateSource);playbackEvents.addEventListener('emptied',updateSource);
-  const enabled=computed(()=>ui.settings.lyricsFxEnabled && ui.settings.lyricsMotion && ui.settings.animations && !reducedMotion.value);
+  const enabled=computed(()=>ui.settings.lyricsFxEnabled && ui.settings.lyricsMotion && ui.motionEnabled && !reducedMotion.value);
   const sourceKey=computed(()=>`${player.current?.id??''}|${player.currentSource??''}|${player.currentCodec??''}|${player.censorReplaced?'replacement':'original'}|${sourceFingerprint(sourceUrl.value)}`);
   const document=computed<FxDocument>(()=>{
-    if (!player.current || !player.lyrics?.synced || player.lyrics.track_id!==player.current.id) return {transcript:'',words:[],lines:[]};
+    if (!enabled.value || !player.current || !player.lyrics?.synced || player.lyrics.track_id!==player.current.id) return {transcript:'',words:[],lines:[]};
     const lines=player.lyrics.lines;
     const rows=lines.map((line,i)=>lineWords(line,lines[i+1]?.time_ms ?? (player.duration>0?player.duration*1000:undefined)));
     const transcript = lines.map(line => line.text.replace(/<\d+:\d+(?:[.,]\d+)?>/g, '')).join('\n');
@@ -32,6 +32,11 @@ export const useLyricsFxStore=defineStore('lyricsFx',()=>{
   });
   const documentKey=computed(()=>enabled.value ? `${sourceKey.value}|${fingerprint(JSON.stringify(document.value))}` : '');
   const cache=new Map<string,FxEvent[]>();
+  watch(() => ui.settings.economyMode, economy => {
+    if (!economy) return;
+    cache.clear();
+    releaseMusicAnalysis();
+  });
   let generation=0,timer:ReturnType<typeof setTimeout>|undefined,abort:AbortController|null=null,nativeBusy=false;
   let cancellation:Promise<unknown>=Promise.resolve();
   function cancel(){

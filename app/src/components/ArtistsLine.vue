@@ -56,6 +56,7 @@ const props = withDefaults(
   },
 );
 
+const emit = defineEmits<{ navigate: [] }>();
 const router = useRouter();
 
 const artists = computed(() => props.artists);
@@ -80,7 +81,9 @@ async function loadAvatars() {
 }
 
 function open(id: string) {
-  if (isRemoteArtist(id)) void router.push(`/artist/${id}`);
+  if (!isRemoteArtist(id)) return;
+  emit("navigate");
+  void router.push(`/artist/${id}`);
 }
 </script>
 <style scoped>

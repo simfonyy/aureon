@@ -9,8 +9,8 @@
     :data-clip-position="ui.settings.clipLyricsPosition"
     :data-clip-font="ui.settings.clipLyricsFont"
   >
-    <LyricsBackdrop :cover="coverUrl" :mode="s.backdrop" :blur="s.backgroundBlur" :opacity="s.backgroundOpacity" :motion="motionAllowed" />
-    <MusicClipBackdrop class="lyrics-clip-backdrop" :track="player.current" :enabled="ui.settings.musicVideoBackground" :blur-px="ui.settings.musicVideoBlur" :active="player.showLyrics && !player.fullscreen && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipBackgroundReady" @loading="clipAligning = $event" @error="clipError" />
+    <LyricsBackdrop v-if="!ui.settings.economyMode" :cover="coverUrl" :mode="s.backdrop" :blur="s.backgroundBlur" :opacity="s.backgroundOpacity" :motion="motionAllowed" />
+    <MusicClipBackdrop v-if="ui.videoBackgroundEnabled" class="lyrics-clip-backdrop" :track="player.current" :enabled="ui.videoBackgroundEnabled" :blur-px="ui.settings.musicVideoBlur" :active="player.showLyrics && !player.fullscreen && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipBackgroundReady" @loading="clipAligning = $event" @error="clipError" />
 
     <header class="lyrics-navigation" :class="{ 'tools-below': !ui.settings.lyricsToolsInline }" @mousedown.self="startWindowDrag">
       <ListeningTabs lyrics :queue="showQueue" @toggle-queue="showQueue = !showQueue" />
@@ -152,7 +152,7 @@
           </Transition>
           <div v-seek-preview="player.duration" class="lyrics-seek">
             <PlaybackSlider :playing="player.isPlaying && scrubbing === null" :model-value="seekValue" :min="0" :max="Math.max(player.duration, 1)" :step="1" color="white" aria-label="Позиция воспроизведения" @update:model-value="scrubbing = Number($event ?? 0)" @change="commitSeek" />
-            <div><span>{{ formatDuration(seekValue * 1000) }}</span><span>{{ formatDuration(player.duration * 1000) }}</span></div>
+            <div><span>{{ formatDuration(seekValue * 1000) }}</span><span><DurationToggle :position="seekValue" :duration="player.duration" /></span></div>
           </div>
           <ListeningTransport />
         </div>
@@ -211,7 +211,7 @@
                 v-for="(line, i) in lines"
                 :key="i"
                 :ref="(el) => setLineRef(el, i)"
-                v-memo="[words[i], activeIndex < 0, Math.max(-2, Math.min(2, i - activeIndex)), lineAnnotations[i], searchMatches, searchMatchIndex]"
+                v-memo="[ui.settings.economyMode ? line.text : words[i], activeIndex < 0, Math.max(-2, Math.min(2, i - activeIndex)), lineAnnotations[i], searchMatches, searchMatchIndex]"
                 class="lyric-line"
                 :aria-current="i === activeIndex ? 'true' : undefined"
                 :title="formatDuration(line.time_ms)"
@@ -219,7 +219,8 @@
                 @click="seekTo(line.time_ms)"
                 @contextmenu.stop.prevent="onLineMenu($event, i)"
               >
-                <span class="lyric-text"><span v-for="(word, wordIndex) in words[i]" :key="wordIndex" :ref="el => setWordRef(el, i, wordIndex)" :data-word-id="fxWordId(i, wordIndex)" class="lyric-word">{{ word.text }}</span></span>
+                <span v-if="ui.settings.economyMode" class="lyric-text">{{ plainLyricLine(line.text) }}</span>
+                <span v-else class="lyric-text"><span v-for="(word, wordIndex) in words[i]" :key="wordIndex" :ref="el => setWordRef(el, i, wordIndex)" :data-word-id="fxWordId(i, wordIndex)" class="lyric-word">{{ word.text }}</span></span>
                 <span
                   v-if="lineAnnotations[i]"
                   class="lyric-note"
@@ -355,7 +356,8 @@
 
 <script setup lang="ts">
 import PlaybackSlider from "@/components/player/PlaybackSlider.vue";
-import { activeLyricIndex, readLyricsOffset, timingLimitMs } from "@/lib/lyricsTiming";
+import DurationToggle from "@/components/player/DurationToggle.vue";
+import { activeLyricIndex, plainLyricLine, readLyricsOffset, timingLimitMs } from "@/lib/lyricsTiming";
 import ListeningTabs from '@/components/player/ListeningTabs.vue';
 import ListeningTransport from '@/components/player/ListeningTransport.vue';
 import { useCoverPalette } from '@/composables/useCoverPalette';
@@ -366,7 +368,8 @@ import { Notify } from 'quasar';
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
 import ClipBackgroundControl from '@/components/clips/ClipBackgroundControl.vue';
-import MusicClipBackdrop from '@/components/clips/MusicClipBackdrop.vue';
+import { defineAsyncComponent } from 'vue';
+const MusicClipBackdrop = defineAsyncComponent(() => import('@/components/clips/MusicClipBackdrop.vue'));
 import FeedbackHeart from '@/components/creative/FeedbackHeart.vue';
 import LyricsBackdrop from "@/components/lyrics/LyricsBackdrop.vue";
 import LyricsQueue from "@/components/lyrics/LyricsQueue.vue";
@@ -386,7 +389,7 @@ import { lineWords, vocalCountdown, wordFill } from "@/lib/karaoke";
 import { createScrollFollower } from "@/lib/smoothScroll";
 import { artistNames, formatDuration } from "@/lib/format";
 import { vSeekPreview } from "@/components/player/seekPreview";
-import { largeCoverUrl } from '@/lib/coverArtwork';
+import { largeCoverUrl, thumbnailUrl } from '@/lib/coverArtwork';
 import { ORIGIN_LABEL } from "@/lib/lyricsSource";
 import { useGeniusStore } from "@/stores/genius";
 import { useLibraryStore } from "@/stores/library";
@@ -419,7 +422,10 @@ watch([windowExpanded, windowReady], ([expanded, ready]) => {
 const router = useRouter();
 const route = useRoute();
 const ui = useUiStore();
-watch(() => [ui.settings.musicVideoBackground, player.showLyrics], () => clipBackgroundReady(false));
+watch(() => [ui.videoBackgroundEnabled, player.showLyrics], () => {
+  clipBackgroundReady(false);
+  clipAligning.value = false;
+});
 const genius = useGeniusStore();
 const library = useLibraryStore();
 const fx = useLyricsFxStore();
@@ -430,11 +436,11 @@ const s = computed(() => ({
   weight: ui.settings.lyricsWeight,
   backgroundBlur: ui.settings.lyricsBackgroundBlur,
   backgroundOpacity: ui.settings.lyricsBackgroundOpacity,
-  lineBlur: ui.settings.lyricsLineBlur,
+  lineBlur: ui.settings.economyMode ? 0 : ui.settings.lyricsLineBlur,
   inactive: ui.settings.lyricsInactive,
   align: ui.settings.lyricsAlign,
   backdrop: ui.settings.lyricsBackdrop,
-  glow: ui.settings.lyricsGlow,
+  glow: !ui.settings.economyMode && ui.settings.lyricsGlow,
   showArtwork: ui.settings.lyricsShowArtwork,
   motion: ui.settings.lyricsMotion,
   annotations: ui.settings.lyricsAnnotations,
@@ -459,7 +465,7 @@ const prefersReducedMotion = ref(reducedMotion.matches);
 const updateMotion = () => { prefersReducedMotion.value = reducedMotion.matches; };
 reducedMotion.addEventListener('change', updateMotion);
 onBeforeUnmount(() => reducedMotion.removeEventListener('change', updateMotion));
-const motionAllowed = computed(() => s.value.motion && ui.settings.animations && !prefersReducedMotion.value);
+const motionAllowed = computed(() => s.value.motion && ui.motionEnabled && !prefersReducedMotion.value);
 const scrubbing = ref<number | null>(null);
 const seekValue = computed(() => scrubbing.value ?? player.progress);
 function commitSeek(value: number | null) { player.seek(Number(value ?? 0)); scrubbing.value = null; }
@@ -518,7 +524,11 @@ watch(searchMatches, async () => {
   else if (!searchText.value.trim()) scrollToLine(activeIndex.value);
 });
 const synced = computed(() => Boolean(player.lyrics?.synced));
-const coverUrl = computed(() => coverFailed.value ? player.current?.cover_url || '' : largeCoverUrl(player.current?.cover_url));
+const coverUrl = computed(() => {
+  const original = player.current?.cover_url || '';
+  if (coverFailed.value) return original;
+  return ui.settings.economyMode ? thumbnailUrl(original, 400) : largeCoverUrl(original);
+});
 const { style: paletteStyle } = useCoverPalette(() => player.current?.cover_url);
 const artistLink = computed(() => {
   const id = player.current?.artists[0]?.id;
@@ -783,11 +793,11 @@ const activeIndex = computed(() => {
   if (!synced.value) return -1;
   return activeLyricIndex(lines.value, clockMs.value);
 });
-const words = computed(() => lines.value.map((line, i) => lineWords(line, lines.value[i + 1]?.time_ms ?? (player.duration > 0 ? player.duration * 1000 : undefined))));
+const words = computed(() => ui.settings.economyMode ? [] : lines.value.map((line, i) => lineWords(line, lines.value[i + 1]?.time_ms ?? (player.duration > 0 ? player.duration * 1000 : undefined))));
 const firstVocal = computed(() => words.value.find(row => row.some(word => word.text.trim()))?.[0]?.start);
 const countdown = computed(() => synced.value ? vocalCountdown(firstVocal.value, clockMs.value) : 0);
 const karaoke = computed(
-  () => synced.value && player.showLyrics && ui.settings.lyricsHighlight === "karaoke",
+  () => !ui.settings.economyMode && synced.value && player.showLyrics && ui.settings.lyricsHighlight === "karaoke",
 );
 const effectsLayer = ref<InstanceType<typeof LyricsEffectsLayer> | null>(null);
 const wordRefs = shallowReactive(new Map<string, HTMLElement>());
@@ -839,7 +849,7 @@ playbackEvents.addEventListener('pause',syncEffectClock);playbackEvents.addEvent
 onBeforeUnmount(()=>{playbackEvents.removeEventListener('pause',syncEffectClock);playbackEvents.removeEventListener('seeked',syncEffectClock)});
 
 watch(() => player.progress, seconds => {
-  if (!player.isPlaying) playbackMs.value = seconds * 1000;
+  if (!player.isPlaying || ui.settings.economyMode) playbackMs.value = seconds * 1000;
 });
 
 const pageVisible = ref(!document.hidden);
@@ -864,7 +874,7 @@ function stopTick() {
 }
 
 watch(
-  () => pageVisible.value && synced.value && player.showLyrics && player.isPlaying,
+  () => !ui.settings.economyMode && pageVisible.value && synced.value && player.showLyrics && player.isPlaying,
   (on) => {
     if (on && !raf) raf = requestAnimationFrame(tick);
     if (!on) stopTick();

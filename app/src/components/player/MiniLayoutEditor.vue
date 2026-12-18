@@ -14,14 +14,10 @@
       <div ref="stageWrap" class="mpe-stage-wrap">
         <div class="mpe-stage" :style="stageStyle">
           <div class="mpe-frame" :style="frameStyle">
-            <MiniPlayer preview />
+            <MiniPlayer preview :lyric="lyric" />
           </div>
         </div>
       </div>
-
-      <p class="mpe-note">
-        В предпросмотре кнопки отключены.
-      </p>
 
       <div class="mpe-preview-actions">
         <button class="btn accent" type="button" @click="openMini">
@@ -37,6 +33,19 @@
     <div class="mpe-controls">
       <div class="mpe-group">
         <div class="mpe-group-head" data-setting="Размер окна">Размер окна</div>
+        <div class="mpe-presets" role="group" aria-label="Быстрый выбор размера">
+          <button
+            v-for="item in presets"
+            :key="item.name"
+            type="button"
+            :title="`${item.width} × ${item.height} px`"
+            :aria-pressed="s.miniWidth === item.width && s.miniHeight === item.height"
+            @click="setSize(item.width, item.height)"
+          >
+            <i :style="{ aspectRatio: `${item.width} / ${item.height}` }" aria-hidden="true" />
+            {{ item.name }}
+          </button>
+        </div>
         <div class="mpe-grid">
           <EditRange
             label="Ширина"
@@ -44,7 +53,7 @@
             :min="300"
             :max="720"
             :model-value="s.miniWidth"
-            @update:model-value="setWidth"
+            @update:model-value="setSize($event, s.miniHeight)"
           />
           <EditRange
             label="Высота"
@@ -52,10 +61,12 @@
             :min="120"
             :max="420"
             :model-value="s.miniHeight"
-            @update:model-value="setHeight"
+            @update:model-value="setSize(s.miniWidth, $event)"
           />
         </div>
       </div>
+
+      <div class="mpe-options"><slot /></div>
 
       <div class="mpe-group">
         <div class="mpe-group-head">Размеры и отступы</div>
@@ -132,7 +143,7 @@
       <div class="mpe-group">
         <div class="mpe-group-head">
           Кнопки
-          <span class="mpe-group-hint">перетаскивай кнопки внутри их групп</span>
+          <span class="mpe-group-hint">Перетащи или нажми Alt + ↑ ↓</span>
         </div>
 
         <div
@@ -148,6 +159,12 @@
               class="mpe-item"
               :class="{ off: !visible(id), dragging: dragId === id }"
               draggable="true"
+              role="group"
+              tabindex="0"
+              :aria-label="labelOf(id) + ', ' + (index + 1) + ' из ' + order.length"
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              @keydown.alt.up.exact.stop.prevent="stepButton(id, -1, $event)"
+              @keydown.alt.down.exact.stop.prevent="stepButton(id, 1, $event)"
               @dragstart="onDragStart(id, $event)"
               @dragend="endDrag"
             >
@@ -161,6 +178,8 @@
                 class="mpe-eye"
                 :class="{ on: visible(id) }"
                 :title="visible(id) ? 'Скрыть кнопку' : 'Показать кнопку'"
+                :aria-label="labelOf(id)"
+                :aria-pressed="visible(id)"
                 @click.stop="toggle(id)"
               >
                 <Icon :name="visible(id) ? 'check' : 'close'" :size="13" />
@@ -175,9 +194,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "@/components/Icon.vue";
 import MiniPlayer from "@/components/MiniPlayer.vue";
+import { useMiniLyric } from "@/composables/useMiniLyric";
 import EditRange from "@/components/player/EditRange.vue";
 import EditSwitch from "@/components/player/EditSwitch.vue";
 import { api } from "@/api/client";
@@ -189,6 +209,13 @@ import { useUiStore } from "@/stores/ui/index";
 const ui = useUiStore();
 const panels = usePanelsStore();
 const s = computed(() => ui.settings);
+const lyric = useMiniLyric(() => ui.settings.miniLyricsVisible && !panels.mini);
+
+const presets = [
+  { name: "Малый", width: 320, height: 120 },
+  { name: "Обычный", width: 396, height: 152 },
+  { name: "Квадрат", width: 320, height: 320 },
+];
 
 const locked = new Set<MiniButtonId>(["prev", "play", "next"]);
 const order = computed(() => ui.miniOrderList());
@@ -234,13 +261,10 @@ function applySize() {
   void api.resizeMiniPlayer(ui.settings.miniWidth, ui.settings.miniHeight);
 }
 
-function setWidth(value: number) {
-  ui.set("miniWidth", value);
-  applySize();
-}
-
-function setHeight(value: number) {
-  ui.set("miniHeight", value);
+function setSize(width: number, height: number) {
+  ui.settings.miniWidth = width;
+  ui.settings.miniHeight = height;
+  ui.apply();
   applySize();
 }
 
@@ -277,6 +301,15 @@ const overIndex = ref(-1);
 
 function caretAt(index: number): boolean {
   return dragId.value !== null && overIndex.value === index;
+}
+
+async function stepButton(id: MiniButtonId, delta: number, event: KeyboardEvent) {
+  const index = order.value.indexOf(id) + delta;
+  if (dragId.value || index < 0 || index >= order.value.length) return;
+  const target = event.target as HTMLElement;
+  ui.moveMiniButton(id, index);
+  await nextTick();
+  if (target.isConnected) target.focus();
 }
 
 function slotAt(clientY: number): number {
@@ -321,7 +354,7 @@ function onListDrop(event: DragEvent) {
   const id = dragId.value ?? (dropped || null);
   const slot = slotAt(event.clientY);
   endDrag();
-  if (!id) return;
+  if (!id || !order.value.includes(id)) return;
 
   const from = order.value.indexOf(id);
   ui.moveMiniButton(id, from >= 0 && from < slot ? slot - 1 : slot);
@@ -333,7 +366,8 @@ function onListDrop(event: DragEvent) {
   display: grid;
   width: 100%;
   grid-template-columns: minmax(280px, 1fr) minmax(260px, 1fr);
-  gap: 18px;
+  gap: 24px;
+  margin-top: 20px;
   align-items: start;
 }
 
@@ -342,11 +376,7 @@ function onListDrop(event: DragEvent) {
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: calc(var(--radius) * 0.9);
-  background: var(--surface);
+  gap: 16px;
 }
 
 @container settings-body (max-width: 675px) {
@@ -376,21 +406,16 @@ function onListDrop(event: DragEvent) {
   display: flex;
   justify-content: center;
   width: 100%;
-  padding: 14px;
-  border-radius: calc(var(--radius) * 0.8);
-  background: repeating-conic-gradient(
-      color-mix(in srgb, var(--fg) 5%, transparent) 0% 25%,
-      transparent 0% 50%
-    )
-    50% / 18px 18px;
+  align-items: center;
+  min-height: 196px;
+  padding: 24px 12px;
+  border-radius: max(14px, var(--radius));
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
 }
 
 .mpe-stage {
   position: relative;
-  overflow: hidden;
-  transition:
-    width 0.12s ease,
-    height 0.12s ease;
+  flex: none;
 }
 
 .mpe-frame {
@@ -401,12 +426,42 @@ function onListDrop(event: DragEvent) {
   box-shadow: 0 12px 34px rgb(0 0 0 / 32%);
 }
 
-.mpe-note {
-  margin: 0;
-  color: var(--fg-faint);
-  font-size: 11.5px;
-  line-height: 1.45;
+.mpe-presets {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
 }
+
+.mpe-presets button {
+  display: inline-flex;
+  flex: 1 1 80px;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 7px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+  cursor: pointer;
+}
+
+.mpe-presets i {
+  display: block;
+  width: 18px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+}
+
+.mpe-presets button:first-child i { width: 13px; }
+.mpe-presets button:last-child i { width: 12px; }
+.mpe-presets button:hover { color: var(--fg); }
+.mpe-presets button[aria-pressed="true"] { background: var(--hover); color: var(--fg); }
+
+.mpe-options :deep(.setting-row) { padding-block: 12px; }
 
 .mpe-preview-actions {
   display: flex;
@@ -421,9 +476,9 @@ function onListDrop(event: DragEvent) {
 }
 
 .mpe-preview-actions .btn.accent {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
 }
 
 .mpe-controls {
@@ -499,7 +554,13 @@ function onListDrop(event: DragEvent) {
   border-color: var(--line);
 }
 
-.mpe-item.off {
+.mpe-item:focus-visible,
+.mpe-eye:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mpe-item.off:not(:focus-within):not(:hover) {
   opacity: 0.45;
 }
 

@@ -78,7 +78,7 @@ const commands = computed<Command[]>(() => [
  ...(sleep.active?[{id:'sleepCancel',label:'Выключить таймер сна',group:'Плеер',icon:'clock',action:()=>sleep.cancel()}]:[]),
  {id:'eq',label:'Эквалайзер',group:'Настройки',icon:'tune',action:route('/settings','equalizer')},
  {id:'background',label:'Фон и тема',group:'Настройки',icon:'display',action:route('/settings','backgrounds')},
- {id:'mini',label:'Вид мини-плеера',group:'Настройки',icon:'mini',keywords:'кассета скин',action:route('/settings','mini')},
+ {id:'mini',label:'Настроить мини-плеер',group:'Настройки',icon:'mini',keywords:'размер кнопки закрепить',action:route('/settings','mini')},
  {id:'listenbrainz',label:'ListenBrainz',group:'Настройки',icon:'stats',keywords:'история синхронизация',action:route('/settings','listenbrainz')},
 ]);
 

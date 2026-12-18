@@ -26,12 +26,14 @@ mod state;
 mod together;
 #[cfg(desktop)]
 mod tray;
+#[cfg(windows)]
+mod webview_budget;
 mod yandex;
 
 use presence::DiscordState;
 use state::AppState;
 #[cfg(desktop)]
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 const CLIENT_AGENT: &str = concat!(
     "Aureon/",
@@ -54,15 +56,12 @@ pub fn run() {
         context
     };
     let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.manage(webview_budget::WebviewBudget::default());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-                let _ = app.emit("app://shown", ());
-            }
+            tray::reveal(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     #[cfg(target_os = "ios")]
@@ -107,7 +106,10 @@ pub fn run() {
         })
         .on_window_event(|_window, _event| {
             #[cfg(windows)]
-            mini::resize_outline(_window, _event);
+            {
+                webview_budget::window_event(_window, _event);
+                mini::resize_outline(_window, _event);
+            }
             #[cfg(desktop)]
             let (window, event) = (_window, _event);
             #[cfg(desktop)]
@@ -145,6 +147,7 @@ pub fn run() {
             #[cfg(desktop)]
             updates::download_update,
             commands::prefetch_stream,
+            commands::set_resource_mode,
             commands::clear_stream_cache,
             commands::auth_login,
             commands::auth_me,

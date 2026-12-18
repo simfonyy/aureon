@@ -41,11 +41,19 @@ export function paletteFromColors(rawColors: readonly (readonly number[])[]): Co
   const dominant = colors[0];
   const score = (rgb: CoverRgb, index: number) => {
     const high = Math.max(...rgb) / 255, low = Math.min(...rgb) / 255;
-    const saturation = high === low ? 0 : (high - low) / (1 - Math.abs(high + low - 1));
-    const brightness = (high + low) / 2;
-    return saturation * .72 + (1 - Math.abs(brightness - .5) * 2) * .2 + .08 / (index + 1);
+    const chroma = high - low;
+    const midtone = 1 - Math.abs(high + low - 1);
+    return chroma * .68 + midtone * .24 + .08 / (index + 1);
   };
-  const accent = colors.reduce((best, color, index) => score(color, index) > score(best, colors.indexOf(best)) ? color : best, dominant);
+  let accent = dominant;
+  let best = score(dominant, 0);
+  for (let i = 1; i < colors.length; i++) {
+    const value = score(colors[i], i);
+    if (value > best) {
+      best = value;
+      accent = colors[i];
+    }
+  }
   const white: CoverRgb = [255, 255, 255], black: CoverRgb = [0, 0, 0];
   return Object.freeze({
     dominant: hex(dominant),
@@ -117,4 +125,5 @@ export function createCoverPaletteLoader(extract: ExtractCover = extractCoverCol
 }
 
 const coverPalettes = createCoverPaletteLoader();
+export const releaseCoverPalettes = () => coverPalettes.clear();
 export const getCoverPalette = (source: string) => coverPalettes.load(source);

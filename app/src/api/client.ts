@@ -226,6 +226,7 @@ export const api = {
 
   prefetchStream: (url: string) => call<void>("prefetch_stream", { url }),
 
+  setResourceMode: (enabled: boolean, idle: boolean) => call<void>("set_resource_mode", { enabled, idle }),
   clearStreamCache: () => call<void>("clear_stream_cache"),
 
   lyrics: (id: string) => call<Lyrics>("get_lyrics", { id }),

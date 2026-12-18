@@ -211,19 +211,36 @@
     span:last-child { justify-self: end; }
   }
   .listening-transport { margin: 14px auto 0; max-width: 395px; --play-diameter: clamp(52px, 7.8vh, 66px); }
-  .fs-following {
-    display: flex; align-items: center; padding: 8px; gap: 12px; width: 100%; text-align: left;
-    margin-top: clamp(22px, 5vh, 52px); color: white; font: inherit; cursor: pointer;
-    background: #ffffff0b; border: 0; border-radius: 13px; transition: background var(--listen-snap);
-    &:hover { background: #ffffff1c; }
-    img { width: 44px; height: 44px; object-fit: cover; border-radius: 7px; }
-    > span { min-width: 0; flex: 1; }
-    small, strong { display: block; }
-    small { font-size: 11px; color: var(--listen-dim); }
-    strong { font-size: 14px; font-weight: 620; }
-    strong span { color: var(--listen-dim); padding-left: 5px; font-weight: 450; }
-    > .ic:last-child { margin-right: 8px; color: var(--listen-dim); }
+  a.fs-album {
+    width: fit-content; max-width: 100%; text-decoration: none;
+    &:hover .ellipsis, &:focus-visible .ellipsis { text-decoration: underline; text-underline-offset: .22em; }
   }
+  .fs-following {
+    display: flex; align-items: center; padding: 9px 14px 9px 9px; gap: 12px; width: 100%; text-align: left;
+    margin-top: clamp(16px, 4vh, 42px); color: white; font: inherit; cursor: pointer;
+    background: #ffffff0c; border: 0; border-radius: 14px; transition: background var(--listen-snap);
+    &:is(:hover,:focus-visible) { background: #ffffff1c; }
+    > .ic { flex: none; color: var(--listen-dim); transition: transform 170ms ease-out; }
+    &:hover > .ic { transform: translateX(2px); }
+  }
+  .fs-following-track {
+    display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;
+    img { flex: none; width: 50px; height: 50px; object-fit: cover; border-radius: 8px; }
+  }
+  .fs-following-copy {
+    min-width: 0; flex: 1; display: grid; gap: 2px; line-height: 1.2;
+    small { font-size: 11px; color: var(--listen-tint); }
+    strong { font-size: 14px; font-weight: 620; }
+    > span { font-size: 12px; color: var(--listen-dim); }
+  }
+  .fs-following-time { color: var(--listen-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fs-following-track { animation: following-in 260ms cubic-bezier(.22,.78,.22,1); }
+  }
+}
+@keyframes following-in { from { opacity: 0; transform: translateY(5px); } }
+@media (max-height: 590px) {
+  .fs-player:not(.has-clip-background) .fs-following { display: none; }
 }
 @container (max-width: 760px) {
   .fs-player:not(.has-clip-background) .fs-stage .fs-dock {

@@ -5,8 +5,7 @@
     <button class="dock-cover" type="button" :aria-label="player.isPlaying ? 'Пауза' : 'Воспроизвести'"
       @click="coverClick" @pointerdown="beginDrag" @pointermove="dragCover" @pointerup="dragStart = null"
       @pointercancel="dragStart = null" @wheel.prevent="volume">
-      <img v-if="player.current?.cover_url" :src="player.current.cover_url" alt="" />
-      <Icon v-else name="note" :size="22" />
+      <PlayerArtwork :src="player.current?.cover_url" />
       <span class="dock-progress" :style="{ width: played + '%' }" />
     </button>
     <div v-if="expanded" class="dock-controls" @mousedown="startWindowDrag">
@@ -21,9 +20,11 @@
 </template>
 
 <script setup lang="ts">
+import { useVolumeWheel } from "@/composables/useVolumeWheel";
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from '@/api/client';
+import PlayerArtwork from './PlayerArtwork.vue';
 import Icon from '@/components/Icon.vue';
 import MiniPinButton from './MiniPinButton.vue';
 import { useMiniLyric } from '@/composables/useMiniLyric';
@@ -94,10 +95,7 @@ function coverClick() {
   suppressClick = false;
 }
 
-function volume(event: WheelEvent) {
-  const change = event.deltaMode === 0 ? event.deltaY / 2000 : Math.sign(event.deltaY) * .05;
-  if (change) player.setVolume(Math.max(0, Math.min(1, (player.muted ? 0 : player.volume) - change)));
-}
+const volume = useVolumeWheel();
 
 function scheduleGeometryCheck() {
   window.clearTimeout(movedTimer);
@@ -127,7 +125,7 @@ onBeforeUnmount(() => {
 .mini-screen-dock.right { flex-direction: row-reverse; }
 .dock-cover { position: relative; overflow: hidden; display: grid; flex: 0 0 60px; place-items: center; background: var(--surface-2); }
 .mini-screen-dock button { border: 0; padding: 0; color: inherit; cursor: pointer; }
-.dock-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dock-cover :deep(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dock-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); }
 .dock-controls { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0 8px; gap: 3px; animation: dock-reveal .18s ease-out; }
 .dock-controls span { flex: 1; min-width: 0; }

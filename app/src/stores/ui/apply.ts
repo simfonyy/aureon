@@ -78,7 +78,7 @@ export function applyInterfaceSettings(settings: InterfaceSettings): void {
     "--lyrics-inactive": `${settings.lyricsInactive / 100}`,
     "--lyrics-bg-blur": `${settings.lyricsBackgroundBlur}px`,
     "--lyrics-bg-opacity": `${settings.lyricsBackgroundOpacity / 100}`,
-    "--lyrics-line-blur": `${settings.lyricsLineBlur}px`,
+    "--lyrics-line-blur": settings.economyMode ? "0px" : `${settings.lyricsLineBlur}px`,
     "--player-height": `${settings.playerHeight}px`,
     "--player-cover": `${settings.playerCoverSize}px`,
     "--player-icon": `${settings.playerIconSize}px`,
@@ -101,12 +101,13 @@ export function applyInterfaceSettings(settings: InterfaceSettings): void {
 
   root.dataset.mode = light ? "light" : "dark";
   root.dataset.theme = settings.theme;
-  root.dataset.appearance = settings.backgroundMode;
+  root.dataset.appearance = settings.economyMode ? "matte" : settings.backgroundMode;
   root.classList.toggle("light-theme", light);
   Dark.set(!light);
 
-  root.classList.toggle("no-glass", !settings.glass);
-  root.classList.toggle("no-motion", !settings.animations);
+  root.classList.toggle("economy", settings.economyMode);
+  root.classList.toggle("no-glass", !settings.glass || settings.economyMode);
+  root.classList.toggle("no-motion", !settings.animations || settings.economyMode);
   root.classList.toggle("thin-scrollbar", settings.thinScrollbar);
   root.classList.toggle("hide-playlist-covers", !settings.showPlaylistCovers);
   root.classList.toggle("hide-player-artwork", !settings.showPlayerArtwork);

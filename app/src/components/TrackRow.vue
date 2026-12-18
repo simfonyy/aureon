@@ -40,9 +40,8 @@
     </button>
 
     <div v-if="showCover" class="cover" style="width: 38px; height: 38px">
-      <img
+      <CoverThumb
         loading="lazy"
-        decoding="async"
         v-if="track.cover_url"
         :src="track.cover_url"
       />
@@ -118,6 +117,7 @@ import { useRouter } from "vue-router";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import AiTag from "@/components/AiTag.vue";
 import MusicClipButton from '@/components/clips/MusicClipButton.vue';
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from "@/components/Icon.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import type { Track } from "@/api/types";

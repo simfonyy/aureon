@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+import { useVolumeWheel } from "@/composables/useVolumeWheel";
 import { computed, watch } from 'vue';
 import Icon from '@/components/Icon.vue';
 import { usePlayerStore } from '@/stores/player/index';
@@ -55,10 +56,7 @@ function toggleMute() {
   else player.toggleMute();
 }
 
-function onWheel(event: WheelEvent) {
-  const delta = event.deltaMode === 0 ? event.deltaY / 2000 : Math.sign(event.deltaY) * .05;
-  if (delta) setVolume(percent.value / 100 - delta);
-}
+const onWheel = useVolumeWheel();
 </script>
 
 <style scoped>

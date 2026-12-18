@@ -15,6 +15,18 @@ pub async fn get_stream(
 }
 
 #[tauri::command]
+pub fn set_resource_mode(window: tauri::WebviewWindow, enabled: bool, idle: bool) {
+    if window.label() != "main" {
+        return;
+    }
+    crate::proxy::set_economy(enabled);
+    #[cfg(windows)]
+    crate::webview_budget::activity(window.app_handle(), enabled, idle);
+    #[cfg(not(windows))]
+    let _ = idle;
+}
+
+#[tauri::command]
 pub fn clear_stream_cache() {
     crate::proxy::clear();
 }

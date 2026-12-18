@@ -48,6 +48,72 @@ html[data-appearance] .player-bar {
   .player-title-text { font-size: calc(14px * var(--text-scale, 1)); letter-spacing: -.022em; }
 }
 
+html[data-appearance] .player-bar.player-strip {
+  --player-spectrum-ink: color-mix(in srgb, var(--player-art-accent, var(--accent)) 38%, var(--fg));
+  --strip-action-gap: min(var(--player-gap, 6px), 1vw);
+  --strip-height: var(--player-height, 78px);
+  --player-control-size: clamp(38px, calc(var(--strip-height) - 22px), 46px);
+  display: flex;
+  gap: clamp(12px, 2vw, 34px);
+  background: linear-gradient(109deg, color-mix(in srgb, var(--player-art-accent, var(--accent)) 18%, transparent), transparent 53%), var(--surface);
+
+  .player-left {
+    flex: 0 1 auto;
+    gap: clamp(8px, 1vw, 16px);
+    max-width: none;
+  }
+  .player-cover {
+    width: min(calc(var(--player-cover, 48px) + 8px), calc(var(--strip-height) - 12px));
+    height: min(calc(var(--player-cover, 48px) + 8px), calc(var(--strip-height) - 12px));
+    border-radius: calc(var(--radius, 12px) * .95) !important;
+  }
+  .player-meta {
+    flex: 0 1 auto;
+    width: clamp(130px, calc(var(--player-meta-width, 260px) - var(--player-cover, 48px) - 12px), 20vw);
+    gap: 2px;
+  }
+  &.player-auto-meta .player-meta { width: clamp(146px, 15vw, 300px); }
+  .player-title-text { font-size: calc(14.5px * var(--text-scale, 1)); }
+  .player-zone { margin-inline-start: 0; gap: var(--strip-action-gap); }
+  .player-center {
+    flex: 1 0 auto;
+    flex-direction: row;
+    gap: clamp(8px, 1vw, 18px);
+    min-width: 0;
+  }
+  .player-controls { flex: none; gap: var(--strip-action-gap); }
+  .player-progress {
+    flex: 1;
+    width: auto;
+    min-width: min(18vw, 205px);
+    max-width: var(--player-progress-width, 100%);
+    gap: 10px;
+  }
+  .player-spectrum {
+    inset: 50% 0 auto;
+    height: min(44px, calc(var(--strip-height) - 20px));
+    transform: translateY(-50%);
+    opacity: .72;
+  }
+  .player-timeline {
+    .q-slider__track { opacity: 1; }
+    .q-slider__track::before { --buffer-ink: color-mix(in srgb, currentColor 10%, transparent); }
+    .q-slider__thumb { --q-primary: var(--player-play-surface); }
+  }
+  .player-time {
+    width: auto;
+    min-width: 30px;
+    font-weight: 580;
+    font-size: clamp(10px, calc(11px * var(--text-scale, 1)), 13px);
+    letter-spacing: -.01em;
+    white-space: nowrap;
+  }
+  .player-right { flex: none; gap: var(--strip-action-gap); }
+  .play > svg { width: max(var(--player-icon), 21px); height: auto; }
+  .player-timeline .q-slider__thumb-shape { transform: scale(.8); }
+  .player-timeline:is(:hover, :focus-within) .q-slider__thumb-shape { transform: scale(1); }
+}
+
 html .q-menu.player-volume-menu {
   background: transparent;
   color: var(--fg);

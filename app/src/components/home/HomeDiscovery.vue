@@ -8,7 +8,7 @@
         <template v-if="featured">
           <article v-for="(album, index) in featuredReleases" :key="album.id" class="phone-release">
             <button class="phone-release-open" type="button" :aria-label="`Открыть альбом: ${album.title}`" @click="openAlbum(album, $event)">
-              <img v-if="album.cover_url" :src="album.cover_url" :loading="index === 0 ? 'eager' : 'lazy'" alt="" />
+              <CoverThumb :limit="200" v-if="album.cover_url" :src="album.cover_url" :loading="index === 0 ? 'eager' : 'lazy'" />
               <Icon v-else name="album" :size="54" />
               <span class="phone-release-copy">
                 <small v-if="releaseDateLabel(album.release_date)">{{ releaseDateLabel(album.release_date) }}</small>
@@ -25,7 +25,7 @@
           <article v-for="album in shelfReleases" :key="album.id" class="home-card">
             <div class="home-card-art" :data-home-album-cover="album.id">
               <button class="home-cover-open" type="button" :aria-label="`Открыть альбом: ${album.title}`" @click="openAlbum(album, $event)">
-                <img v-if="album.cover_url" :src="album.cover_url" alt="" loading="lazy" decoding="async" />
+                <CoverThumb :limit="200" v-if="album.cover_url" :src="album.cover_url" loading="lazy" />
                 <Icon v-else name="album" :size="38" class="faint" />
               </button>
               <HomePlayingBadge v-if="String(player.current?.album_id) === album.id" />
@@ -94,6 +94,7 @@ import { discoveryAlbums, discoveryCacheKey, discoveryChart, releaseDateLabel } 
 import AlbumPeek from './AlbumPeek.vue';
 import HomeShelf from './HomeShelf.vue';
 import HomePlayingBadge from './HomePlayingBadge.vue';
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from '@/components/Icon.vue';
 import { trackRowHeight } from '@/lib/trackMetrics';
 import { phoneLayout } from '@/lib/phoneLayout';

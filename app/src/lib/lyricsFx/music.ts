@@ -7,6 +7,10 @@ const MAX_RESPONSES = 256;
 const RATE = 8000;
 const cache = new Map<string, MusicAnalysis>();
 
+export function releaseMusicAnalysis() {
+  cache.clear();
+}
+
 function discard(response: Response): void { void response.body?.cancel().catch(() => {}); }
 
 function contentRange(response: Response): { start: number; end: number; total: number } | null {

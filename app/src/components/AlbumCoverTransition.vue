@@ -44,7 +44,7 @@ watch(transfer, async value => {
 }, { flush: 'post' });
 
 watch(() => route.path, guardAlbumCoverRoute);
-watch(() => ui.settings.animations, enabled => { if (!enabled) cancelAlbumCoverTransition(); });
+watch(() => ui.motionEnabled, enabled => { if (!enabled) cancelAlbumCoverTransition(); });
 function changed() { cancelAlbumCoverTransition(); }
 function preference() { if (media.matches) changed(); }
 function visibility() { if (document.hidden) changed(); }

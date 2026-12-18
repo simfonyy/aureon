@@ -38,3 +38,75 @@ test('a newer source invalidates the previous source immediately', () => {
   assert.equal(audio.isCurrentToken(old), false);
   assert.equal(audio.isCurrentToken(current), true);
 });
+
+async function withDecks(check) {
+  const items = [];
+  class Deck extends EventTarget {
+    currentTime = 0;
+    playbackRate = 1;
+    duration = NaN;
+    readyState = 0;
+    loads = 0;
+    constructor() { super(); items.push(this); }
+    load() { this.loads++; this.readyState = this.src ? 2 : 0; }
+    pause() {}
+    removeAttribute() { this.src = ''; }
+    at(seconds) { this.currentTime = seconds; this.dispatchEvent(new Event('timeupdate')); }
+  }
+  const previous = globalThis.Audio;
+  globalThis.Audio = Deck;
+  try {
+    const module = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}#${crypto.randomUUID()}`);
+    check(module, items);
+  } finally { globalThis.Audio = previous; }
+}
+
+test('eco buffers only the last 20 real-time seconds, avoids repeated loads and follows the active deck', async () => {
+  await withDecks((a, items) => {
+    a.setAudioEconomy(true);
+    a.primeAudio('two');
+    assert.equal(items.length, 1);
+    a.audio.duration = 160;
+    a.audio.playbackRate = 2;
+    a.audio.at(119);
+    assert.equal(items.length, 1);
+    a.audio.at(120);
+    assert.equal(items[1].src, 'two');
+    a.audio.at(118);
+    a.audio.at(122);
+    assert.equal(items[1].loads, 1);
+    a.nextSourceToken();
+    assert.equal(a.usePrimedAudio('two'), true);
+    assert.equal(a.audio, items[1]);
+    a.audio.duration = 100;
+    a.primeAudio('three');
+    items[0].at(159);
+    assert.equal(items[0].src, '');
+    a.audio.at(81);
+    assert.equal(items[0].src, 'three');
+    a.audio.at(10);
+    assert.equal(items[0].src, '');
+  });
+});
+
+test('disabling eco primes immediately and releasing the queue prevents old tracks being reloaded', async () => {
+  await withDecks((a, items) => {
+    a.audio.duration = 185;
+    a.primeAudio('two');
+    assert.equal(items[1].src, 'two');
+    a.setAudioEconomy(true);
+    assert.equal(items[1].src, '');
+    a.setAudioEconomy(false);
+    assert.equal(items[1].src, 'two');
+    a.setAudioEconomy(true);
+    a.primeAudio('discard');
+    a.nextSourceToken();
+    a.audio.at(184);
+    assert.equal(items[1].src, '');
+    a.primeAudio('next');
+    assert.equal(items[1].src, 'next');
+    a.primeAudio(null);
+    a.audio.at(184);
+    assert.equal(items[1].src, '');
+  });
+});

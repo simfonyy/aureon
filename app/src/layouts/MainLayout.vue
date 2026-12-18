@@ -19,7 +19,7 @@
     </q-header>
     <LiquidMetalBackground v-if="liquidAvailable" v-show="!panels.hidden && !panels.mini" :suspended="panels.hidden || panels.mini || background.previewActive || player.fullscreen || lyricsVisible" />
     <Transition name="lyrics-ambient">
-      <LyricsBackdrop v-if="lyricsVisible && !panels.hidden && !panels.mini" class="lyrics-shell-backdrop" :cover="player.current?.cover_url || ''" :mode="ui.settings.lyricsBackdrop" :blur="ui.settings.lyricsBackgroundBlur" :opacity="ui.settings.lyricsBackgroundOpacity" :motion="ui.settings.lyricsMotion" />
+      <LyricsBackdrop v-if="!ui.settings.economyMode && lyricsVisible && !panels.hidden && !panels.mini" class="lyrics-shell-backdrop" :cover="player.current?.cover_url || ''" :mode="ui.settings.lyricsBackdrop" :blur="ui.settings.lyricsBackgroundBlur" :opacity="ui.settings.lyricsBackgroundOpacity" :motion="ui.settings.lyricsMotion" />
     </Transition>
     <q-header v-if="!phoneLayout && !panels.hidden && !panels.mini" class="topbar">
       <div
@@ -54,6 +54,11 @@
         </div>
         <div class="topbar-drag-space" />
 
+        <button v-if="ui.settings.economyMode" type="button" class="icon-btn icon-sm round economy-indicator"
+          aria-label="Выключить экономрежим" @click="ui.set('economyMode', false)">
+          <Icon name="leaf" :size="17" />
+          <q-tooltip>Экономрежим включён · Выключить</q-tooltip>
+        </button>
         <button type="button" aria-label="Очередь" :aria-expanded="rightPanel"
           class="icon-btn icon-sm round header-queue"
           :class="{ on: rightPanel }"
@@ -77,7 +82,7 @@
           </div>
           <span class="account-name ellipsis">{{ accountName }}</span>
           <Icon name="chevronDown" :size="13" class="account-chevron" />
-          <q-menu class="menu" anchor="bottom right" self="top right">
+          <q-menu v-if="showDesktopDrawers" class="menu" anchor="bottom right" self="top right">
             <div class="menu-body profile-menu">
               <div class="profile-head">
                 <div class="profile-menu-avatar">
@@ -116,6 +121,14 @@
 
               <div class="menu-sep" />
 
+              <button type="button" v-close-popup class="menu-item profile-economy" role="switch"
+                :aria-checked="ui.settings.economyMode"
+                @click.stop="ui.set('economyMode', !ui.settings.economyMode)">
+                <Icon name="leaf" :size="17" />
+                <span>Экономрежим</span>
+                <span class="setting-switch" :class="{ on: ui.settings.economyMode }" aria-hidden="true"><i /></span>
+              </button>
+
               <div class="menu-item danger" v-close-popup @click="doLogout">
                 <Icon name="logout" :size="17" />
                 <span>Выйти из аккаунта</span>
@@ -144,15 +157,8 @@
         @pointerenter="enterSidebar" @pointerleave="leaveSidebar" @focusin="openOnKeyboard"
         @focusout="leaveSidebarFocus" @keydown.esc.stop.prevent="closeSidebar(true)" @click.capture="handleSidebarTap">
         <nav ref="navGroup" class="nav-group nav-group-motion" aria-label="Навигация Aureon">
-          <motion.div
-            v-if="navIndicator"
-            :key="navMotionAllowed ? 'moving' : 'still'"
-            class="nav-active-pill"
-            :initial="false"
-            :animate="navIndicator"
-            :transition="navTransition"
-            aria-hidden="true"
-          />
+          <div v-if="navIndicator" class="nav-active-pill" aria-hidden="true"
+            :style="{ transform: 'translateY(' + navIndicator.top + 'px)', height: navIndicator.height + 'px' }" />
           <button
             v-for="item in nav"
             :key="item.to"
@@ -387,14 +393,13 @@
     </q-footer>
 
     <MiniScreenDock v-if="!phoneLayout && panels.mini && !panels.hidden" v-slot="{ lyric }">
-      <CassetteMiniPlayer v-if="creative.miniSkin === 'cassette'" :lyric="lyric" />
-      <MiniPlayer v-else :lyric="lyric" />
+      <MiniPlayer :lyric="lyric" />
     </MiniScreenDock>
 
     <TogetherDock v-if="!phoneLayout" />
-    <AlbumCoverTransition v-if="!phoneLayout" />
+    <AlbumCoverTransition v-if="!phoneLayout && ui.motionEnabled" />
     <FullscreenPlayer v-if="!phoneLayout" />
-    <CreativeFeedback v-if="!phoneLayout" />
+    <CreativeFeedback v-if="!phoneLayout && !ui.settings.economyMode" />
     <CommandPalette v-if="commandsOpen" v-model="commandsOpen" />
     <ScreenshotSearchDialog v-if="ocrOpen" v-model="ocrOpen" />
     <LibraryToolsDialog v-if="localLibraryOpen" v-model="localLibraryOpen" />
@@ -408,7 +413,6 @@
 <script setup lang="ts">
 import {defineAsyncComponent} from 'vue';
 import {useWorkspaceToolsStore,type WorkspaceTool} from '@/stores/workspaceTools';
-import {useCreativeStore} from '@/stores/creative';
 import {usePlaylistFoldersStore} from '@/stores/playlistFolders';
 import {useScrobble} from '@/composables/useScrobble';
 import {useMusicClipsStore} from '@/stores/musicClips';
@@ -416,18 +420,16 @@ const musicClips = useMusicClipsStore();
 onBeforeUnmount(() => musicClips.reset());
 const MusicClipDialog=defineAsyncComponent(()=>import('@/components/clips/MusicClipDialog.vue'));
 import PlaylistFolders from '@/components/library/PlaylistFolders.vue';
-import PhonePlayer from '@/components/player/PhonePlayer.vue';
+const PhonePlayer = defineAsyncComponent(() => import('@/components/player/PhonePlayer.vue'));
 import { phoneLayout } from '@/lib/phoneLayout';
-import CreativeFeedback from '@/components/creative/CreativeFeedback.vue';
+const CreativeFeedback = defineAsyncComponent(() => import('@/components/creative/CreativeFeedback.vue'));
 import MiniScreenDock from '@/components/player/MiniScreenDock.vue';
-const CassetteMiniPlayer=defineAsyncComponent(()=>import('@/components/creative/CassetteMiniPlayer.vue'));
 const CommandPalette=defineAsyncComponent(()=>import('@/components/commands/CommandPalette.vue'));
 const ScreenshotSearchDialog=defineAsyncComponent(()=>import('@/components/search/ScreenshotSearchDialog.vue'));
 const LibraryToolsDialog=defineAsyncComponent(()=>import('@/components/library/LibraryToolsDialog.vue'));
 const AudioToolsDialog=defineAsyncComponent(()=>import('@/components/audio/AudioToolsDialog.vue'));
-import { motion } from 'motion-v';
-import AlbumCoverTransition from '@/components/AlbumCoverTransition.vue';
-import LiquidMetalBackground from "@/components/LiquidMetalBackground.vue";
+const AlbumCoverTransition = defineAsyncComponent(() => import('@/components/AlbumCoverTransition.vue'));
+const LiquidMetalBackground = defineAsyncComponent(() => import('@/components/LiquidMetalBackground.vue'));
 import {
   computed,
   nextTick,
@@ -436,18 +438,19 @@ import {
   ref,
   watch,
 } from "vue";
-const tools=useWorkspaceToolsStore(),creative=useCreativeStore(),playlistFolders=usePlaylistFoldersStore();
+const tools = useWorkspaceToolsStore();
+const playlistFolders = usePlaylistFoldersStore();
 function toolModel(name:WorkspaceTool){return computed({get:()=>tools.open===name,set:(value:boolean)=>{if(value)tools.open=name;else if(tools.open===name)tools.open='';}});}
 const commandsOpen=toolModel('commands'),ocrOpen=toolModel('ocr'),localLibraryOpen=toolModel('library'),audioToolsOpen=toolModel('audio');
 useScrobble();
 function commandKey(event:KeyboardEvent){if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.code==='KeyK'){if(document.querySelector('.q-dialog')&&tools.open!=='commands')return;event.preventDefault();event.stopImmediatePropagation();tools.open=tools.open==='commands'?'':'commands';}}
 import { useRoute, useRouter } from "vue-router";
-import SideQueue from "@/components/player/SideQueue.vue";
+const SideQueue = defineAsyncComponent(() => import('@/components/player/SideQueue.vue'));
 import Icon from "@/components/Icon.vue";
 import FullscreenPlayer from "@/components/FullscreenPlayer.vue";
-import LyricsBackdrop from "@/components/lyrics/LyricsBackdrop.vue";
-import LyricsPanel from "@/components/LyricsPanel.vue";
-import MiniPlayer from "@/components/MiniPlayer.vue";
+const LyricsBackdrop = defineAsyncComponent(() => import('@/components/lyrics/LyricsBackdrop.vue'));
+const LyricsPanel = defineAsyncComponent(() => import('@/components/LyricsPanel.vue'));
+const MiniPlayer = defineAsyncComponent(() => import('@/components/MiniPlayer.vue'));
 import PlayerBar from "@/components/PlayerBar.vue";
 import TogetherDock from "@/components/together/TogetherDock.vue";
 import TrackLyricsDialog from "@/components/TrackLyricsDialog.vue";
@@ -488,7 +491,7 @@ const ui = useUiStore();
 const panels = usePanelsStore();
 const background = useBackgroundStore();
 const liquidAvailable = computed(() =>
-  !phoneLayout && ui.settings.backgroundMode === 'beauty' && ui.settings.liquidMetal
+  !phoneLayout && !ui.settings.economyMode && ui.settings.backgroundMode === 'beauty' && ui.settings.liquidMetal
 );
 const liquidActive=computed(()=>liquidAvailable.value&&!panels.hidden&&!panels.mini);
 const hotkeys = useHotkeysStore();
@@ -608,7 +611,7 @@ function freezeLyricsBounds(element: Element) {
 const lyricsVisible = computed(() => !phoneLayout && player.showLyrics && !!player.current);
 if (!phoneLayout) useListeningTransition(
   () => player.fullscreen ? 'player' : lyricsVisible.value ? 'lyrics' : null,
-  () => ui.settings.animations && ui.settings.lyricsMotion,
+  () => ui.motionEnabled && ui.settings.lyricsMotion,
 );
 const lyricsClipReady = ref(false);
 watch(() => [lyricsVisible.value, player.current?.id] as const, () => { lyricsClipReady.value = false; }, { flush: 'sync' });
@@ -625,6 +628,7 @@ function guardFooterDuringPlayerOverlay() {
   watch(() => player.fullscreen || lyricsVisible.value, open => {
     clearRelease();
     if (open) { blocked.value = true; return; }
+    if (!ui.motionEnabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { blocked.value = false; return; }
     // Both overlay leave transitions take at most 320ms. Keep clicks and Tab
     // out of the lower player until the fading overlay has actually left.
     const version = releaseVersion;
@@ -640,7 +644,7 @@ function guardFooterDuringPlayerOverlay() {
 const playerFooterBlocked = guardFooterDuringPlayerOverlay();
 
 const lyricsBox = computed(() => {
-  if (lyricsClipReady.value && ui.settings.musicVideoBackground) {
+  if (lyricsClipReady.value && ui.videoBackgroundEnabled) {
     return { top: "0px", bottom: "0px", left: "0px", right: "0px" };
   }
   return { top: "40px", bottom: "77px", left: "0px", right: "0px" };
@@ -660,10 +664,6 @@ const currentNav = computed(() => route.path.startsWith("/playlists/") ? "/playl
 const navGroup = ref<HTMLElement | null>(null);
 const navElements = new Map<string, HTMLElement>();
 const navIndicator = ref<{ top: number; height: number } | null>(null);
-const navMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-const navReducedMotion = ref(navMotionPreference.matches);
-const navMotionAllowed = computed(() => ui.settings.animations && !navReducedMotion.value);
-const navTransition = computed(() => ({ type: 'tween' as const, duration: navMotionAllowed.value ? .18 : 0, ease: 'easeOut' as const }));
 let navResizeObserver: ResizeObserver | undefined;
 
 function setNavElement(path: string, element: unknown) {
@@ -682,8 +682,6 @@ function updateNavIndicator() {
     height: itemBounds.height,
   };
 }
-
-function updateNavMotionPreference() { navReducedMotion.value = navMotionPreference.matches; }
 
 watch(() => route.path, () => { void nextTick(updateNavIndicator); }, { flush: 'post' });
 watch(navGroup, group => {
@@ -738,7 +736,6 @@ onMounted(() => {
   }
   if (phoneLayout) return;
   window.addEventListener('keydown',commandKey,true);
-  navMotionPreference.addEventListener('change', updateNavMotionPreference);
   navResizeObserver = new ResizeObserver(updateNavIndicator);
   if (navGroup.value) navResizeObserver.observe(navGroup.value);
   updateNavIndicator();
@@ -802,7 +799,6 @@ window.addEventListener("focus", onWindowFocus);
 onBeforeUnmount(() => {
   window.removeEventListener('keydown',commandKey,true);
   navResizeObserver?.disconnect();
-  navMotionPreference.removeEventListener('change', updateNavMotionPreference);
   window.removeEventListener("focus", onWindowFocus);
   unbindLocalHotkeys();
   unbindGlobalHotkeyEvents();
@@ -818,12 +814,16 @@ onBeforeUnmount(() => {
   isolation: isolate;
 }
 .nav-active-pill {
+  top: 0;
   inset-inline: 10px;
   position: absolute;
   z-index: 0;
   border-radius: var(--row-radius);
   background: var(--accent-wash);
   pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.no-motion) .nav-active-pill { transition: transform 210ms cubic-bezier(.22,.72,.22,1); }
 }
 .nav.nav-motion-item {
   position: relative;

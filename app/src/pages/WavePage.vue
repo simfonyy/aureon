@@ -50,12 +50,16 @@
         </div>
         <div class="wave-deck" :class="{ 'wave-ready': !hasCurrent }">
           <div class="wave-playing">
-            <header class="wave-hero">
+            <header class="wave-hero" :class="{ 'wave-intro': !hasCurrent && !ui.settings.economyMode }"
+              :style="hasCurrent ? coverStyle : undefined" :data-wave-interactive="!hasCurrent ? '' : undefined">
+              <WaveArtwork v-if="!hasCurrent && !ui.settings.economyMode"
+                :animated="ui.motionEnabled" :playing="false" :suspended="player.fullscreen || player.showLyrics" />
               <div class="wave-hero-body">
                 <div v-if="hasCurrent && player.current" :key="player.current.id" class="wave-current">
                   <button type="button" class="wave-hero-art" aria-label="Открыть плеер" @click="player.openFullscreen()">
-                    <img v-if="coverUrl" :src="coverUrl" alt="" decoding="async" />
+                    <img v-if="coverUrl" :key="coverUrl" :src="coverUrl" alt="" decoding="async" @error="onCoverError" />
                     <Icon v-else name="wave" :size="24" />
+                    <span class="wave-zoom" aria-hidden="true"><Icon name="expand" :size="17" /></span>
                     <TrackMenu context-menu :track="player.current" />
                   </button>
                   <div class="wave-caption">
@@ -138,8 +142,9 @@
           </div>
           <section v-if="hasCurrent" class="wave-list">
             <h3><button type="button" class="wave-disclosure" aria-controls="wave-upcoming" :aria-expanded="queueOpen" @click="queueOpen = !queueOpen"><span>Дальше в волне</span><Icon name="chevronDown" :size="14" /></button></h3>
-            <div id="wave-upcoming" class="wave-reveal" :class="{ expanded: queueOpen }" :inert="!queueOpen"><div class="wave-reveal-inner">
-            <p v-if="!queueWindow.length" class="wave-empty">{{ hasCurrent ? "Ждём следующую подборку" : "Здесь появятся следующие треки станции" }}</p>
+            <div id="wave-upcoming" class="wave-reveal" :class="{ expanded: queueOpen }" :inert="!queueOpen">
+            <TransitionGroup tag="div" name="wave-next" class="wave-reveal-inner" :css="ui.motionEnabled">
+            <p v-if="!queueWindow.length" key="waiting" class="wave-empty">Ждём следующую подборку</p>
             <div
               v-for="item in queueWindow"
               :key="`${item.track.id}-${item.index}`"
@@ -148,12 +153,10 @@
             >
               <span class="wave-number" aria-hidden="true">{{ item.index - player.index }}</span>
               <span class="wave-item-art">
-                <img
+                <CoverThumb
                   v-if="item.track.cover_url"
                   :src="item.track.cover_url"
-                  alt=""
                   loading="lazy"
-                  decoding="async"
                 />
                 <Icon v-else name="note" :size="14" class="faint" />
                 <span class="wave-item-play"><Icon name="play" :size="17" /></span>
@@ -170,7 +173,8 @@
               </button>
               <TrackMenu :context-menu="true" :track="item.track" />
             </div>
-            </div></div>
+            </TransitionGroup>
+            </div>
           </section>
 
         </div>
@@ -188,6 +192,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -196,17 +201,22 @@ import {
 } from "vue";
 import FeedbackHeart from '@/components/creative/FeedbackHeart.vue';
 import { useLibraryStore } from '@/stores/library';
+import { useUiStore } from '@/stores/ui';
+import { useCoverPalette } from '@/composables/useCoverPalette';
+import { largeCoverUrl, thumbnailUrl } from '@/lib/coverArtwork';
 import { formatDuration } from '@/lib/format';
 import { useRoute } from "vue-router";
 import { api } from "@/api/client";
 import { Notify } from "quasar";
 import type { StationInfo, WheelItem } from "@/api/types";
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from "@/components/Icon.vue";
 import ArtistsLine from "@/components/ArtistsLine.vue";
 import TrackMenu from "@/components/TrackMenu.vue";
 import { readCache, swr } from "@/lib/cache";
 import { usePlayerStore } from "@/stores/player/index";
 
+const WaveArtwork = defineAsyncComponent(() => import('@/components/home/WaveArtwork.vue'));
 const DEFAULT_STATION = "user:onyourwave";
 
 function station(id: string, name: string): WheelItem {
@@ -231,6 +241,7 @@ const FALLBACK_STATIONS: WheelItem[] = [
 ];
 
 const route = useRoute();
+const ui = useUiStore();
 const player = usePlayerStore();
 const library = useLibraryStore();
 const liked = computed(() => !!player.current && library.liked(player.current.id));
@@ -360,7 +371,20 @@ const hasCurrent = computed(() => player.waveActive);
 const errorText = computed(() => player.waveError || loadError.value);
 
 const currentTitle = computed(() => player.current?.title ?? "");
-const coverUrl = computed(() => hasCurrent.value ? player.current?.cover_url : null);
+const artwork = computed(() => hasCurrent.value ? player.current?.cover_url || '' : '');
+const { style: coverStyle } = useCoverPalette(artwork);
+const coverFailed = ref('');
+const coverUrl = computed(() => {
+  const original = artwork.value;
+  const large = ui.settings.economyMode ? thumbnailUrl(original, 400) : largeCoverUrl(original, 600);
+  if (coverFailed.value === original) return '';
+  return coverFailed.value === large ? original : large;
+});
+function onCoverError(event: Event) {
+  const src = (event.currentTarget as HTMLImageElement).getAttribute('src');
+  if (src && src === coverUrl.value) coverFailed.value = src;
+}
+watch(artwork, () => { coverFailed.value = ''; });
 
 
 const waitingForWave = computed(() => Boolean(player.pendingStation) || (hasCurrent.value && player.loading));
@@ -464,7 +488,7 @@ function onDragEnd(event: PointerEvent) {
   window.removeEventListener("pointerup", onDragEnd);
   window.removeEventListener("pointercancel", onDragEnd);
   activePointer = null;
-  if (dragging.value && Math.abs(velocity) > 0.6) glide();
+  if (ui.motionEnabled && dragging.value && Math.abs(velocity) > 0.6) glide();
   window.setTimeout(() => {
     dragging.value = false;
     travelled = 0;
@@ -514,7 +538,7 @@ function scrollStations(direction: number) {
   stopGlide();
   el.scrollBy({
     left: direction * Math.max(180, el.clientWidth * 0.8),
-    behavior: "smooth",
+    behavior: ui.motionEnabled && !matchMedia('(prefers-reduced-motion: reduce)').matches ? "smooth" : "instant",
   });
   window.setTimeout(updateEdges, 340);
 }

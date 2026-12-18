@@ -8,6 +8,9 @@ function createDeck() {
 export let audio = createDeck();
 let standby: HTMLAudioElement | null = null;
 let standbyUrl: string | null = null;
+let requestedUrl: string | null = null;
+let economy = false;
+const PRELOAD_SECONDS = 20;
 const mediaSources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
 const listeners = new Map<string, Set<EventListener>>();
 
@@ -24,8 +27,8 @@ export const playbackEvents = {
   },
 };
 
-export function primeAudio(url: string | null) {
-  if (standbyUrl === url && !standby?.error) return;
+function loadStandby(url: string | null) {
+  if (standbyUrl === url && (!url || !standby?.error)) return;
   standbyUrl = url;
   if (url) {
     standby ??= createDeck();
@@ -35,6 +38,29 @@ export function primeAudio(url: string | null) {
     standby.removeAttribute("src");
     standby.load();
   }
+}
+
+function syncStandby() {
+  if (!requestedUrl) return;
+  const seconds = (audio.duration - audio.currentTime) / (audio.playbackRate || 1);
+  const lead = standbyUrl === requestedUrl ? PRELOAD_SECONDS + 10 : PRELOAD_SECONDS;
+  const ready = !economy || (audio.duration > 0 && seconds <= lead);
+  const target = ready ? requestedUrl : null;
+  if (standbyUrl !== target) loadStandby(target);
+}
+
+export function setAudioEconomy(enabled: boolean) {
+  if (enabled === economy) return;
+  economy = enabled;
+  if (enabled) playbackEvents.addEventListener("timeupdate", syncStandby);
+  else playbackEvents.removeEventListener("timeupdate", syncStandby);
+  syncStandby();
+}
+
+export function primeAudio(url: string | null) {
+  requestedUrl = url;
+  if (url && economy) syncStandby();
+  else loadStandby(url);
 }
 
 export function usePrimedAudio(url: string): boolean {
@@ -63,6 +89,7 @@ export function usePrimedAudio(url: string): boolean {
   audio = standby;
   standby = previous;
   standbyUrl = null;
+  requestedUrl = null;
   if (graph && source) {
     graph.source.disconnect();
     graph.source = source;
@@ -77,6 +104,7 @@ export function usePrimedAudio(url: string): boolean {
 let sourceToken = 0;
 
 export function nextSourceToken(): number {
+  requestedUrl = null;
   sourceToken += 1;
   return sourceToken;
 }

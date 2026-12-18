@@ -13,7 +13,6 @@ import {
 } from "./defaults";
 import type {
   MiniButtonId,
-  MiniButtonSlots,
   PlayerButtonId,
   PlayerZone,
 } from "./playerButtons";
@@ -106,12 +105,20 @@ function load(): InterfaceSettings {
         ? Math.max(min, Math.min(max, merged[key])) : defaultInterfaceSettings[key];
     }
     merged.playerButtons = restoreSettings(defaultPlayerButtonSlots, merged.playerButtons);
-    merged.miniButtons = {
-      ...defaultMiniButtons,
-      ...(merged.miniButtons || {}),
-    } as MiniButtonSlots;
+    if (merged.playerLayout !== "inline") merged.playerLayout = "classic";
+    if (merged.miniLayout !== "cover") merged.miniLayout = "classic";
+    for (const [key, min, max] of [
+      ["miniWidth", 300, 720], ["miniHeight", 120, 420], ["miniOpacity", 40, 100],
+      ["miniCoverSize", 24, 72], ["miniIconSize", 11, 24], ["miniPadding", 2, 26], ["miniGap", 0, 18],
+    ] as const) {
+      merged[key] = Math.min(max, Math.max(min, Math.round(merged[key])));
+    }
+    merged.miniButtons = restoreSettings(defaultMiniButtons, merged.miniButtons);
     merged.playerOrder = sanitizeOrder(merged.playerOrder, playerButtonOrder);
     merged.miniOrder = sanitizeOrder(merged.miniOrder, miniButtonOrder);
+    if (saved.miniLayout === undefined) {
+      merged.miniOrder.sort((a, b) => Number(lockedMiniButtons.has(b)) - Number(lockedMiniButtons.has(a)));
+    }
     merged.lyricsToolOrder = sanitizeOrder(merged.lyricsToolOrder, lyricsToolOrder);
     merged.playerEditMode = false;
     merged.playerButtons.play = "center";
@@ -137,6 +144,11 @@ export const useUiStore = defineStore("ui", {
     settings: load(),
     snapshot: null as InterfaceSettings | null,
   }),
+
+  getters: {
+    motionEnabled: ({ settings }) => settings.animations && !settings.economyMode,
+    videoBackgroundEnabled: ({ settings }) => settings.musicVideoBackground && !settings.economyMode,
+  },
 
   actions: {
     apply() {
@@ -266,12 +278,8 @@ export const useUiStore = defineStore("ui", {
     },
 
     resetPlayerButtons() {
-      const d = defaultInterfaceSettings;
       this.settings.playerButtons = { ...defaultPlayerButtonSlots };
-      this.settings.miniButtons = { ...defaultMiniButtons };
       this.settings.playerOrder = [...playerButtonOrder];
-      this.settings.miniOrder = [...miniButtonOrder];
-      this.settings.miniShowTime = d.miniShowTime;
       this.apply();
     },
 
@@ -291,6 +299,9 @@ export const useUiStore = defineStore("ui", {
 
     resetMiniLayout() {
       const d = defaultInterfaceSettings;
+      this.settings.miniLayout = d.miniLayout;
+      this.settings.miniButtons = { ...defaultMiniButtons };
+      this.settings.miniOrder = [...miniButtonOrder];
       this.settings.miniOpacity = d.miniOpacity;
       this.settings.miniCoverSize = d.miniCoverSize;
       this.settings.miniIconSize = d.miniIconSize;

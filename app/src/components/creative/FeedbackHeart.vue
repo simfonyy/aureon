@@ -1,12 +1,23 @@
 <template>
-  <motion.span :key="active ? 'liked' : 'plain'" style="display:inline-flex" :initial="active && creative.motionAllowed ? { scale: .7 } : false" :animate="{ scale: 1 }" :transition="{ type: 'spring', stiffness: 440, damping: 18 }">
+  <span class="feedback-heart" :class="{ pulse: active && creative.motionAllowed }">
     <Icon :name="active ? 'heartFilled' : 'heart'" :size="size" />
-  </motion.span>
+  </span>
 </template>
 <script setup lang="ts">
 import Icon from '@/components/Icon.vue';
-import { motion } from 'motion-v';
 import { useCreativeStore } from '@/stores/creative';
 withDefaults(defineProps<{ active: boolean; size?: number }>(), { size: 18 });
 const creative = useCreativeStore();
 </script>
+<style scoped>
+.feedback-heart { display: inline-flex; }
+@media (prefers-reduced-motion: no-preference) {
+  .feedback-heart.pulse { animation: heart-press 350ms cubic-bezier(.2,.7,.22,1); }
+}
+@keyframes heart-press {
+  0% { transform: scale(.72); }
+  46% { transform: scale(1.13); }
+  73% { transform: scale(.975); }
+  100% { transform: scale(1); }
+}
+</style>

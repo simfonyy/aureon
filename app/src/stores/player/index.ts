@@ -9,6 +9,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   audio,
   primeAudio,
+  setAudioEconomy,
   usePrimedAudio,
   cancelFade,
   currentLevel,
@@ -321,6 +322,7 @@ export const usePlayerStore = defineStore("player", {
 
     bind() {
       bindMediaSession(this);
+      watch(() => useUiStore().settings.economyMode, setAudioEconomy, { immediate: true });
       watch(() => useUiStore().settings.skipAiTracks, enabled => {
         if (enabled && this.current) void this.loadCurrent({ startAt: this.progress, autoplay: this.isPlaying });
       });
@@ -596,13 +598,6 @@ export const usePlayerStore = defineStore("player", {
       this.showLyrics = false;
       this.lyricsFullscreen = false;
       this.fullscreen = false;
-      if (this.queue.length > 120) {
-        const from = Math.max(0, this.index - 20);
-        const slice = this.queue.slice(from, from + 120);
-        this.index = Math.max(0, this.index - from);
-        this.queue = slice;
-        this.sourceQueue = [...slice];
-      }
       if (this.seenIds.length > 2000) this.seenIds = this.seenIds.slice(-2000);
       log.info("memory released");
     },
@@ -936,7 +931,10 @@ export const usePlayerStore = defineStore("player", {
         const target = this.muted ? 0 : this.volume;
         cancelFade(fadeMs > 0 && autoplay ? 0 : target);
         const primed = startAt === 0 && usePrimedAudio(source);
-        if (!primed) audio.src = source;
+        if (!primed) {
+          primeAudio(null);
+          audio.src = source;
+        }
         audio.playbackRate = this.playbackRate;
         useEqualizerStore().apply();
         if (!primed) audio.load();
@@ -1021,6 +1019,7 @@ export const usePlayerStore = defineStore("player", {
     },
 
     async prefetchNext() {
+      const token = currentLoadToken;
       const ui = useUiStore().settings;
       const quality = this.quality;
       if (
@@ -1031,10 +1030,11 @@ export const usePlayerStore = defineStore("player", {
         if (this.queue[this.index + 1]) void this.extendWave();
         else await this.extendWave();
       }
+      if (token !== currentLoadToken) return;
       const nextTrack = this.queue[this.index + 1];
       if (!nextTrack) { primeAudio(null); return; }
       const prime = (id: string, url: string) => {
-        if (this.queue[this.index + 1]?.id !== id || this.quality !== quality) return false;
+        if (token !== currentLoadToken || this.queue[this.index + 1]?.id !== id || this.quality !== quality) return false;
         primeAudio(url);
         return true;
       };
@@ -1055,7 +1055,7 @@ export const usePlayerStore = defineStore("player", {
         const url = custom || replacement || (cached && !cached.censored && (!cached.local || ui.preferLocalFiles) ? cached.url : null);
         if (url) prime(nextTrack.id, url);
       }
-      const targets = [this.queue[this.index + 1], this.queue[this.index + 2]]
+      const targets = this.queue.slice(this.index + 1, this.index + (ui.economyMode ? 2 : 3))
         .filter((track): track is Track => Boolean(track))
         .filter((track) => !isLibraryTrack(track.id) && !prefetched.has(track.id));
       await Promise.all(
@@ -1073,7 +1073,7 @@ export const usePlayerStore = defineStore("player", {
                 censored: true,
                 source: "censor-replacement",
               });
-              if (!prime(next.id, censored)) void api.prefetchStream(censored).catch(() => undefined);
+              if (!prime(next.id, censored) && !ui.economyMode) void api.prefetchStream(censored).catch(() => undefined);
               return;
             }
           }
@@ -1106,7 +1106,7 @@ export const usePlayerStore = defineStore("player", {
               censored: false,
               source: stream.source,
             });
-            if (!prime(next.id, proxyStream(stream.url))) await api.prefetchStream(stream.url).catch(() => undefined);
+            if (!prime(next.id, proxyStream(stream.url)) && !ui.economyMode) await api.prefetchStream(stream.url).catch(() => undefined);
             log.info("prefetched from network", next.title, stream.codec);
           } catch (error) {
             log.warn("prefetch failed", next.title, error);

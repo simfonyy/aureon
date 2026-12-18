@@ -166,7 +166,7 @@ const liked = computed(() => Boolean(track.value && library.liked(track.value.id
 const played = computed(() => player.duration ? Math.max(0, Math.min(1, player.progress / player.duration)) : 0);
 const playIcon = computed(() => player.playRequested ? 'pause' : 'play');
 const playLabel = computed(() => player.playRequested ? 'Пауза' : 'Воспроизвести');
-const reduceMotion = computed(() => !ui.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches);
+const reduceMotion = computed(() => !ui.motionEnabled || matchMedia('(prefers-reduced-motion: reduce)').matches);
 const open = ref(false);
 const clipExpanded = ref(false);
 const queueOpen = ref(false);

@@ -12,6 +12,7 @@ async function fullscreenFixture(query = async () => true) {
   const player = { fullscreen: true, closeFullscreen() { this.fullscreen = false; } };
   const fixture = {
     timers, watches,
+    defineAsyncComponent: load => load,
     ref: value => ({ value }),
     computed: get => ({ get value() { return get(); } }),
     watch: (get, callback) => watches.push({ get, callback }),

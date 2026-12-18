@@ -239,6 +239,14 @@
   border-top: 1px solid var(--line);
 }
 
+.profile-menu .profile-economy {
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  .setting-switch { margin-left: auto; }
+}
+.profile-economy[aria-checked="true"] svg, .topbar .economy-indicator { color: var(--accent); }
 .profile-menu .menu-item {
   height: 32px;
   padding: 0 8px;

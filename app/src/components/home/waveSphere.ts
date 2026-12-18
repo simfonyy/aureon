@@ -388,6 +388,7 @@ export function createWaveSphere(canvas: HTMLCanvasElement) {
       gl.deleteBuffer(vertices);
       gl.deleteBuffer(elements);
       gl.deleteProgram(program);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };
 }

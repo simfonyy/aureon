@@ -19,7 +19,8 @@ let hidden = new Set<HTMLElement>();
 let homeOrigin: { albumId: string; scrollTop: number; scrollLeft: number } | null = null;
 
 export function albumCoverMotionAllowed(): boolean {
-  return useUiStore().settings.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
+  const { settings } = useUiStore();
+  return !settings.economyMode && settings.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden;
 }
 
 function shelfReady(element: HTMLElement): boolean {

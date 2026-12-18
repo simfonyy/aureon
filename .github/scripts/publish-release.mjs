@@ -182,9 +182,10 @@ function releaseBody(changelog, version, files) {
   const heading = new RegExp(`^## (?:\\[)?${version.replaceAll('.', '\\.')}\\]?[^\\n]*$`, 'm');
   const match = heading.exec(changelog);
   if (!match) fail('Release changelog section is missing.');
-  const section = changelog.slice(match.index + match[0].length).split(/^## /m)[0];
-  const bullets = section.split(/\r?\n/).filter(line => line.startsWith('- '));
-  if (!bullets.length) fail('Release changelog has no entries.');
+  const section = changelog.slice(match.index + match[0].length).split(/^## /m)[0].trim();
+  if (!section) fail('Release changelog section is empty.');
+  const notes = section.replace(/(src="|\]\()\.\/screenshots\//g,
+    `$1https://raw.githubusercontent.com/${REPOSITORY}/v${version}/docs/screenshots/`);
   const link = (label, name) => `[${label}](https://github.com/${REPOSITORY}/releases/download/v${version}/${name})`;
   const downloads = `![Скачивания файлов](https://img.shields.io/github/downloads/${REPOSITORY}/v${version}/total?style=flat-square&label=скачиваний&labelColor=252628&color=786443)`;
   const packages = [
@@ -193,7 +194,7 @@ function releaseBody(changelog, version, files) {
     `| ${link('Установщик MSI', files.windows[0])} | ${link('DEB', files.linux[0])} |`,
     `| ${link('ZIP без установки', files.windows[1])} | ${link('AppImage', files.linux[1])} |`,
   ];
-  return `${downloads}\n\n${bullets.join('\n')}\n\n${packages.join('\n')}\n`;
+  return `${notes}\n\n### Скачать  ${downloads}\n\n${packages.join('\n')}\n`;
 }
 
 async function verifyTag(version, expected) {
@@ -287,6 +288,12 @@ async function selfTest() {
   const body = releaseBody('## [1.1.0] — 4 ноября 2026\n\n' + Array.from({ length: 5 }, (_, index) => `- Изменение ${index}`).join('\n') + '\n\n## [1.0.3]\n- old', '1.1.0', files);
   assert(!body.includes('- old')); assert(body.includes(files.linux[1]));
   assert(!/эксперимент|готовится|preview|beta/i.test(body));
+  const rich = releaseBody('## [1.1.0]\n\n### Вид плеера\n\n<img src="./screenshots/1.1/mini.png">\n\n![Плеер](./screenshots/1.1/bar.png)\n\n## [1.0.0]\n- old', '1.1.0', files);
+  assert(rich.startsWith('### Вид плеера'));
+  assert(!rich.includes('old') && !rich.includes('./screenshots/'));
+  for (const file of ['mini.png', 'bar.png']) assert(rich.includes(`https://raw.githubusercontent.com/${REPOSITORY}/v1.1.0/docs/screenshots/1.1/${file}`));
+  for (const file of [...files.windows.slice(0, 2), ...files.linux]) assert(rich.includes(`/releases/download/v1.1.0/${file}`));
+  assert.throws(() => releaseBody('## [1.1.0]\n\n## [1.0.0]\n- old', '1.1.0', files));
   console.log('Publisher validation self-test passed (no network or GitHub writes).');
 }
 

@@ -1,6 +1,7 @@
 <template>
   <section class="settings-group background-settings">
-    <div class="palette-studio">
+    <EconomyNotice v-if="live">Живой фон приостановлен. Выбранный рисунок сохранится.</EconomyNotice>
+    <div v-if="!live || !ui.settings.economyMode" class="palette-studio">
       <div class="studio-options">
         <h3 class="setting-heading">{{ live ? 'Рисунок' : 'Цвет фона' }}</h3>
         <BackgroundPresets @preview="palette = $event" />
@@ -8,7 +9,7 @@
       <BackgroundPreview :palette="palette" :accent="accent || ui.settings.accent" :live="live" />
     </div>
     <AppearanceSection @preview="accent = $event" />
-    <div v-if="live" class="settings-subgroup">
+    <div v-if="live && !ui.settings.economyMode" class="settings-subgroup">
       <div class="settings-subgroup-head"><h3>Отражения и движение</h3></div>
       <div class="setting-row">
         <ColorField label="Цвет отражений" :value="ui.settings.metalAccent" @change="ui.set('metalAccent', $event)" />
@@ -53,6 +54,7 @@ import { computed, ref, watch } from "vue";
 import { useBackgroundStore } from "@/stores/background";
 import { useUiStore } from "@/stores/ui";
 import type { Palette } from "@/stores/ui/themes";
+import EconomyNotice from "../EconomyNotice.vue";
 import AppearanceSection from "./AppearanceSection.vue";
 import BackgroundPreview from "@/components/background/BackgroundPreview.vue";
 import BackgroundPresets from "@/components/background/BackgroundPresets.vue";

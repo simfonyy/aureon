@@ -16,17 +16,19 @@
     <section v-if="release" class="spot-release" :class="{ single: releases.length === 1 }" @mouseenter="hovered = true" @mouseleave="hovered = false"
       @focusin="focused = true" @focusout="onFocusOut">
       <header><h2>Вышло у твоих артистов</h2>
-        <div v-if="releases.length > rack.length" class="spot-nav">
+        <div v-if="releases.length > rack.length" class="spot-nav" role="group" aria-label="Листать релизы"
+          aria-keyshortcuts="ArrowLeft ArrowRight" @keydown.left.exact.prevent.stop="advance(-1)" @keydown.right.exact.prevent.stop="advance(1)">
           <span class="spot-index" aria-hidden="true">{{ index + 1 }} / {{ releases.length }}</span>
           <button type="button" aria-label="Предыдущий релиз" @click="advance(-1)"><Icon name="chevronLeft" :size="16" /></button>
           <button type="button" aria-label="Следующий релиз" @click="advance(1)"><Icon name="chevronRight" :size="16" /></button>
         </div>
       </header>
-      <TransitionGroup tag="div" name="rack" class="release-rack">
+      <TransitionGroup tag="div" name="rack" class="release-rack" :css="ui.motionEnabled" :class="{ 'rack-back': backwards }"
+        @touchstart.passive="beginSwipe" @touchcancel="touch = null" @touchend="endSwipe">
         <article v-for="album in rack" :key="album.id">
           <div class="sleeve" :data-home-album-cover="album.id">
             <router-link class="spot-art" :to="'/album/' + album.id" :aria-label="'Открыть альбом ' + album.title">
-              <img v-if="album.cover_url" :src="album.cover_url" alt="" /><Icon v-else name="album" :size="36" />
+              <CoverThumb :limit="200" v-if="album.cover_url" :src="album.cover_url" draggable="false" /><Icon v-else name="album" :size="36" />
             </router-link>
             <AlbumPeek :album="album" @preview="previewing = $event" />
             <button class="spot-play" type="button" :disabled="loadingAlbum === album.id" :aria-label="'Слушать ' + album.title" @click="emit('play', album)">
@@ -54,6 +56,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
 import AlbumPeek from './AlbumPeek.vue';
 import RecentPlayButton from './RecentPlayButton.vue';
 import { releaseDateLabel } from '@/lib/homeDiscovery';
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from '@/components/Icon.vue';
 import type { DiscoveryAlbum } from '@/api/types';
 import { artistNames, formatDuration } from '@/lib/format';
@@ -66,6 +69,8 @@ import { useUiStore } from '@/stores/ui';
 
 const props = defineProps<{ releases: DiscoveryAlbum[]; loadingAlbum: string }>();
 const selectedId = ref('');
+const backwards = ref(false);
+const touch = ref<{ x: number; y: number } | null>(null);
 const hovered = ref(false);
 const focused = ref(false);
 const previewing = ref(false);
@@ -73,11 +78,33 @@ const visible = ref(false);
 const index = computed(() => Math.max(0, props.releases.findIndex(album => album.id === selectedId.value)));
 const release = computed(() => props.releases[index.value]);
 
-const rack = computed(() => [...props.releases.slice(index.value), ...props.releases.slice(0, index.value)].slice(0, 3));
+const rack = computed(() => {
+  const count = props.releases.length;
+  return Array.from({ length: Math.min(3, count) }, (_, offset) => props.releases[(index.value + offset) % count]);
+});
+
+function beginSwipe(event: TouchEvent) {
+  const first = event.touches[0];
+  touch.value = props.releases.length > rack.value.length && event.touches.length === 1
+    ? { x: first.clientX, y: first.clientY } : null;
+}
+
+function endSwipe(event: TouchEvent) {
+  const origin = touch.value;
+  touch.value = null;
+  const last = event.changedTouches[0];
+  if (!origin || !last || event.touches.length) return;
+  const dx = last.clientX - origin.x;
+  if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(last.clientY - origin.y) * 1.5) return;
+  if (event.cancelable) event.preventDefault();
+  advance(dx > 0 ? -1 : 1);
+}
 
 function advance(direction: number) {
   const count = props.releases.length;
-  if (count > 1) selectedId.value = props.releases[(index.value + direction + count) % count].id;
+  if (count <= rack.value.length) return;
+  backwards.value = direction < 0;
+  selectedId.value = props.releases[(index.value + direction + count) % count].id;
 }
 
 function onFocusOut(event: FocusEvent) {
@@ -96,17 +123,19 @@ onMounted(() => {
 });
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility));
 
-watchEffect(onCleanup => {
-  if (props.releases.length <= rack.value.length || !release.value || !visible.value || hovered.value || focused.value || previewing.value || props.loadingAlbum) return;
-  const timer = window.setTimeout(() => advance(1), 60_000);
-  onCleanup(() => clearTimeout(timer));
-});
 const emit = defineEmits<{ play: [album: DiscoveryAlbum] }>();
 
 const recent = useRecentMusicStore();
 const ui = useUiStore();
 const player = usePlayerStore();
 const together = useTogetherStore();
+
+watchEffect(onCleanup => {
+  if (ui.settings.economyMode || !visible.value || player.fullscreen || player.showLyrics || touch.value ||
+    props.releases.length <= rack.value.length || !release.value || hovered.value || focused.value || previewing.value || props.loadingAlbum) return;
+  const timer = window.setTimeout(() => advance(1), 60_000);
+  onCleanup(() => clearTimeout(timer));
+});
 
 const bookmarks = computed(() => recent.items.filter(row => {
   if (!ui.settings.homeWavePinned || !player.isWave || player.pendingResume || row.kind !== 'wave') return true;
@@ -180,7 +209,7 @@ onBeforeUnmount(() => { opening.value = null; });
 @container home-content (max-width: 800px) { .spot-index { display: none; } }
 .spot-nav button,.spot-play { display:grid; place-items:center; border:0; cursor:pointer; }
 .spot-nav button { background:transparent; color:var(--fg); width:28px; height:26px; }
-.release-rack { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:clamp(8px,1.5cqw,20px); }
+.release-rack { touch-action: pan-y pinch-zoom; display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:clamp(8px,1.5cqw,20px); }
 .release-rack article { min-width:0; max-width:380px; }
 .sleeve { position:relative; border-radius:var(--radius,12px); }
 .spot-art { display:grid; place-items:center; aspect-ratio:1; background:var(--surface-2); color:var(--fg-dim); border-radius:var(--radius,12px); overflow:hidden; }
@@ -200,11 +229,15 @@ onBeforeUnmount(() => { opening.value = null; });
   .sleeve:is(:hover,:focus-within) .spot-play { opacity: 1; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .spot-play { transition: opacity 160ms; }
-  .spot-art img { transition: transform 330ms var(--ui-ease); }
-  .spot-art:is(:hover,:focus-visible) img { transform: scale(1.035); }
-  .rack-move, .rack-enter-active { transition: transform 340ms cubic-bezier(.2,.72,.22,1), opacity 250ms; }
-  .rack-enter-from { transform: translateY(6px); opacity: 0; }
+  .spot-play { transition: opacity 160ms, transform 210ms var(--ui-ease); }
+  .spot-nav button { transition: transform 150ms ease-out, background-color 160ms; }
+  .spot-nav button:active, .spot-play:active { transform: scale(.91); }
+  .spot-art img { transition: transform 340ms cubic-bezier(.2,.7,.2,1); }
+  .sleeve:is(:hover,:focus-within) .spot-art img { transform: scale(1.04); }
+  .rack-move, .rack-enter-active { transition: transform 340ms cubic-bezier(.2,.78,.22,1), opacity 220ms; }
+  .rack-enter-from { transform: translateX(10%) scale(.97); opacity: 0; }
+  .rack-back .rack-enter-from { transform: translateX(-10%) scale(.97); }
+  .rack-leave-active { display: none; }
 }
 @container home-content (max-width: 860px) {
   .recent-grid { gap: 8px; }
@@ -212,8 +245,5 @@ onBeforeUnmount(() => { opening.value = null; });
 }
 @container home-content (max-width: 720px) { .recent-grid.recent-four { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @container home-content (max-width: 480px) { .recent-grid, .recent-grid.recent-four { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: no-preference) {
-  .spot-art img { transition: transform 320ms cubic-bezier(.2,.7,.2,1); }
-  .sleeve:hover img { transform: scale(1.045); }
-}
+
 </style>

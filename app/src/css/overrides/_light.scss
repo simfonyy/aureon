@@ -1,6 +1,20 @@
 html[data-mode="light"] {
   color-scheme: light;
 
+  :is(.fs-player, .lyrics-wrap) {
+    color-scheme: dark;
+    --bg: #0c0c0e;
+    --surface: #161619;
+    --surface-2: #222226;
+    --fg: #fff;
+    --fg-dim: rgb(255 255 255 / 72%);
+    --fg-faint: rgb(255 255 255 / 54%);
+    --line: rgb(255 255 255 / 12%);
+    --hover: rgb(255 255 255 / 10%);
+    .q-slider__track { background: rgb(255 255 255 / 22%); }
+    .win-btn:not(.close):hover, .icon-btn:hover { background: var(--hover); color: #fff; }
+  }
+
   body,
   .q-layout,
   .q-page-container {

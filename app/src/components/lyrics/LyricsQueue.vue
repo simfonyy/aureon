@@ -14,7 +14,7 @@
           <button type="button" class="lyrics-queue-select" :aria-label="`Включить ${track.title}`"
             :aria-current="index === player.index ? 'true' : undefined" @click="play(index)">
             <span class="lyrics-queue-number">{{ index + 1 }}</span>
-            <img v-if="track.cover_url" :src="track.cover_url" alt="" decoding="async" />
+            <CoverThumb v-if="track.cover_url" :src="track.cover_url" />
             <span v-else class="lyrics-queue-placeholder"><Icon name="note" :size="20" /></span>
             <span class="lyrics-queue-meta">
               <b :title="track.title">{{ track.title }}</b>
@@ -36,6 +36,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import type { QVirtualScroll } from 'quasar';
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from '@/components/Icon.vue';
 import TrackMenu from '@/components/TrackMenu.vue';
 import QueuePlaylistButton from '@/components/QueuePlaylistButton.vue';

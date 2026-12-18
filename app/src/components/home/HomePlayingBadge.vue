@@ -15,7 +15,7 @@ import { useUiStore } from '@/stores/ui/index';
 const player = usePlayerStore();
 const ui = useUiStore();
 const canvas = ref<HTMLCanvasElement | null>(null);
-const animated = computed(() => player.isPlaying && ui.settings.animations && !player.fullscreen && !player.showLyrics);
+const animated = computed(() => player.isPlaying && ui.motionEnabled && !player.fullscreen && !player.showLyrics);
 useVisualizer(canvas, () => animated.value, { bars: 4 });
 </script>
 

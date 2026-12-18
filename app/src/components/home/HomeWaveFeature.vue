@@ -1,14 +1,14 @@
 <template>
-  <section v-if="ui.settings.homeWavePinned" class="wave-feature" :class="{ 'wave-live': playing, 'wave-paused': paused, 'wave-motion': ui.settings.animations }"
+  <section v-if="ui.settings.homeWavePinned" class="wave-feature" :class="{ 'wave-live': playing, 'wave-paused': paused, 'wave-motion': ui.motionEnabled, 'wave-compact': ui.settings.economyMode }"
     :style="{ '--wave-edge': colors[0], '--wave-core': colors[2], '--wave-fold': colors[1] }"
     data-wave-interactive aria-labelledby="home-wave-heading">
-    <div class="wave-stage">
-      <WaveArtwork :animated="ui.settings.animations" :playing="player.isPlaying" :paused="paused"
+    <div v-if="!ui.settings.economyMode" class="wave-stage">
+      <WaveArtwork :animated="ui.motionEnabled" :playing="player.isPlaying" :paused="paused"
         :palette="colors" :track="trackKey"
         :suspended="player.fullscreen || player.showLyrics" />
     </div>
     <div class="wave-feature-copy">
-      <h2 id="home-wave-heading"><router-link to="/wave" aria-label="Открыть волну">Моя волна</router-link></h2>
+      <h2 id="home-wave-heading"><router-link to="/wave" aria-label="Открыть волну"><Icon v-if="ui.settings.economyMode" name="wave" :size="30" />Моя волна</router-link></h2>
       <div class="wave-feature-actions">
         <button type="button" class="wave-listen" :disabled="together.isGuest" @click="listen">
           <q-spinner v-if="changing && player.playRequested" size="16px" />
@@ -28,9 +28,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import { useWavePalette } from './useWavePalette';
-import WaveArtwork from './WaveArtwork.vue';
+const WaveArtwork = defineAsyncComponent(() => import('./WaveArtwork.vue'));
 import Icon from '@/components/Icon.vue';
 import { usePlayerStore } from '@/stores/player';
 import { useTogetherStore } from '@/stores/together';
@@ -101,6 +101,25 @@ function listen() {
   .wave-feature { min-height: 206px; margin-bottom: 8px; }
   .wave-feature-actions { margin-top: 11px; }
 }
+.wave-compact {
+  min-height: 0;
+  margin: 0 0 28px;
+  padding-block: clamp(16px, 3.4vh, 40px);
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+}
+.wave-compact::before { content: none; }
+.wave-compact .wave-feature-copy {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  text-align: left; justify-self: stretch; transform: none;
+}
+.wave-compact h2 { text-shadow: none; font-size: clamp(30px, 4cqw, 48px); }
+.wave-compact h2 a { display: inline-flex; align-items: center; gap: 12px; }
+.wave-compact h2 svg { color: var(--accent); }
+.wave-compact .wave-feature-actions { margin-top: 0; }
+.wave-compact .wave-listen { background: var(--fg); color: var(--bg); box-shadow: none; }
+.wave-compact .wave-configure { color: var(--fg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.wave-compact .wave-configure:hover { background: var(--hover); }
 .wave-feature :focus-visible { outline: 2px solid var(--fg); outline-offset: 4px; }
 @keyframes wave-arrive { from { opacity: 0; translate: 0 7px; } }
 @media (prefers-reduced-motion: no-preference) {

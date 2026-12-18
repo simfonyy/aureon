@@ -1,7 +1,7 @@
 <template>
   <button type="button" class="recent-play" :style="style" :disabled="loading || disabled">
     <span class="recent-art">
-      <img v-if="cover" :src="cover" alt="" decoding="async" />
+      <CoverThumb v-if="cover" :src="cover" />
       <Icon v-else :name="fallback" :size="23" />
       <i v-if="progress > 0" :style="{ transform: 'scaleX(' + Math.min(1, progress) + ')' }" />
     </span>
@@ -17,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import CoverThumb from '@/components/CoverThumb.vue';
 import Icon from '@/components/Icon.vue';
 import { useCoverPalette } from '@/composables/useCoverPalette';
 

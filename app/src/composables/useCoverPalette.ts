@@ -1,12 +1,14 @@
 import { computed, onScopeDispose, ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
+import { useUiStore } from '@/stores/ui';
 import { coverPaletteStyle, getCoverPalette, type CoverPalette } from '@/lib/coverPalette';
 
 export function useCoverPalette(source: MaybeRefOrGetter<string | null | undefined>) {
+  const ui = useUiStore();
   const palette = ref<CoverPalette | null>(null);
   const pending = ref(false);
   let revision = 0;
   let disposed = false;
-  watch(() => toValue(source), async value => {
+  watch(() => ui.settings.economyMode ? null : toValue(source), async value => {
     const request = ++revision;
     palette.value = null;
     const url = value?.trim();

@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <Transition name="fs" :duration="{ enter: 280, leave: 320 }">
+    <Transition name="fs" :duration="ui.motionEnabled ? { enter: 280, leave: 320 } : 0">
       <div
         v-if="player.fullscreen && player.current"
         class="fs-player"
@@ -8,13 +8,13 @@
         @pointermove="pointerMoved"
         :class="{ 'with-queue': showQueue, 'has-clip-background': clipReady, 'clip-idle': clipReady && docked && !showQueue && !trackMenuOpen, 'clip-peek': clipReady && peek && !showQueue }"
       >
-        <div v-if="!clipReady" class="fs-ambient" aria-hidden="true">
+        <div v-if="!clipReady && !ui.settings.economyMode" class="fs-ambient" aria-hidden="true">
           <Transition name="fs-light">
             <div v-if="coverUrl" :key="coverUrl" class="fs-backdrop" :style="{ backgroundImage: `url(${JSON.stringify(coverUrl)})` }" />
           </Transition>
           <div class="fs-shade" />
         </div>
-        <MusicClipBackdrop class="fs-clip-backdrop" :track="player.current" :enabled="ui.settings.musicVideoBackground" :blur-px="ui.settings.musicVideoBlur" :active="player.fullscreen && !player.showLyrics && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipReady = $event" @loading="clipAligning = $event" @error="clipError" />
+        <MusicClipBackdrop v-if="ui.videoBackgroundEnabled" class="fs-clip-backdrop" :track="player.current" :enabled="ui.videoBackgroundEnabled" :blur-px="ui.settings.musicVideoBlur" :active="player.fullscreen && !player.showLyrics && !player.loading" :position="player.progress" :playing="player.isPlaying" :playback-rate="player.playbackRate" :pending-resume="player.pendingResume" :alignment-allowed="!player.censorReplaced && !player.playingLocal" @ready="clipReady = $event" @loading="clipAligning = $event" @error="clipError" />
 
         <div class="fs-top">
           <ListeningTabs :queue="showQueue" @toggle-queue="showQueue = !showQueue" />
@@ -118,7 +118,10 @@
               <div class="fs-details">
                 <Transition name="fs-swap" mode="out-in">
                   <div :key="player.current.id" class="fs-meta">
-                    <div v-if="!clipReady && albumLabel" class="fs-album">
+                    <router-link v-if="!clipReady && albumLabel && player.current.album_id" class="fs-album" :to="'/album/' + player.current.album_id" @click="close">
+                      <Icon name="album" :size="17" /><span class="ellipsis">{{ albumLabel }}</span>
+                    </router-link>
+                    <div v-else-if="!clipReady && albumLabel" class="fs-album">
                       <Icon name="album" :size="17" /><span class="ellipsis">{{ albumLabel }}</span>
                     </div>
                     <div class="fs-title" :class="{ ellipsis: clipReady }" :title="player.current.title">{{ player.current.title }}</div>
@@ -143,15 +146,21 @@
                     @update:model-value="onSeekInput"
                     @change="onSeekCommit"
                   />
-                  <span class="t-11 faint">{{
-                    formatDuration(player.duration * 1000)
-                  }}</span>
+                  <span class="t-11 faint"><DurationToggle :position="seekValue" :duration="player.duration" /></span>
                 </div>
                 <ListeningTransport v-if="!clipReady" />
-                <button v-if="!clipReady && !showQueue && following" class="fs-following" type="button" aria-label="Открыть очередь треков" @click="showQueue = true">
-                  <img v-if="following.cover_url" :src="following.cover_url" alt="" decoding="async" />
-                  <Icon v-else name="queue" :size="21" />
-                  <span><small>Дальше</small><strong class="ellipsis">{{ following.title }} <span>{{ artistNames(following.artists) }}</span></strong></span>
+                <button v-if="!clipReady && !showQueue && following" class="fs-following" type="button" aria-label="Открыть очередь треков"
+                  :title="[following.title, artistNames(following.artists)].filter(Boolean).join(' — ')" @click="showQueue = true">
+                  <span :key="following.id" class="fs-following-track">
+                    <img v-if="following.cover_url" :src="following.cover_url" alt="" decoding="async" />
+                    <Icon v-else name="queue" :size="21" />
+                    <span class="fs-following-copy">
+                      <small>Дальше</small>
+                      <strong class="ellipsis">{{ following.title }}</strong>
+                      <span class="ellipsis">{{ artistNames(following.artists) }}</span>
+                    </span>
+                    <span v-if="following.duration_ms" class="fs-following-time">{{ formatDuration(following.duration_ms) }}</span>
+                  </span>
                   <Icon name="chevronRight" :size="15" />
                 </button>
               </div>
@@ -169,6 +178,7 @@
 
 <script setup lang="ts">
 import PlaybackSlider from "@/components/player/PlaybackSlider.vue";
+import DurationToggle from "@/components/player/DurationToggle.vue";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ArtistsLine from "@/components/ArtistsLine.vue";
@@ -180,11 +190,12 @@ import ListeningTabs from '@/components/player/ListeningTabs.vue';
 import ListeningTransport from '@/components/player/ListeningTransport.vue';
 import { useCoverPalette } from '@/composables/useCoverPalette';
 import LyricsQueue from '@/components/lyrics/LyricsQueue.vue';
-import MusicClipBackdrop from '@/components/clips/MusicClipBackdrop.vue';
+import { defineAsyncComponent } from 'vue';
+const MusicClipBackdrop = defineAsyncComponent(() => import('@/components/clips/MusicClipBackdrop.vue'));
 import { Notify } from 'quasar';
 import { formatDuration, artistNames } from "@/lib/format";
 import { vSeekPreview } from "@/components/player/seekPreview";
-import { largeCoverUrl } from '@/lib/coverArtwork';
+import { largeCoverUrl, thumbnailUrl } from '@/lib/coverArtwork';
 import {
   isNativeFullscreen,
   setNativeFullscreen,
@@ -201,7 +212,10 @@ const library = useLibraryStore();
 const route = useRoute();
 const clipAligning = ref(false);
 const clipReady = ref(false);
-watch(() => player.current?.id, () => { clipReady.value = false; });
+watch(() => [player.current?.id, ui.videoBackgroundEnabled], () => {
+  clipReady.value = false;
+  clipAligning.value = false;
+});
 const coverFailed = ref(false);
 watch(() => [player.current?.id, player.current?.cover_url], () => { coverFailed.value = false; });
 
@@ -247,7 +261,11 @@ function cancelNativeClose() {
   nativeCloseTimer = undefined;
 }
 
-const coverUrl = computed(() => coverFailed.value ? player.current?.cover_url || '' : largeCoverUrl(player.current?.cover_url));
+const coverUrl = computed(() => {
+  const original = player.current?.cover_url || '';
+  if (coverFailed.value) return original;
+  return ui.settings.economyMode ? thumbnailUrl(original, 400) : largeCoverUrl(original);
+});
 
 const scrubbing = ref<number | null>(null);
 const seekValue = computed(() => scrubbing.value ?? player.progress);

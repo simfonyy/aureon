@@ -11,6 +11,7 @@
       <button v-for="page in pages" :key="page" type="button" :aria-pressed="section === page" @click="section = page">{{ page }}</button>
     </div>
     <div :key="section" class="lset-body">
+    <EconomyNotice>Подсвечивается вся строка. Фоны и эффекты приостановлены.</EconomyNotice>
     <template v-if="section === 'Текст'">
     <section v-if="timingOffset !== null" class="lset-group" aria-label="Сдвиг текста">
       <div class="lset-timing-heading">
@@ -150,6 +151,7 @@
         </button>
       </div>
 
+      <template v-if="!s.economyMode">
       <div class="lset-label">Подсветка</div>
       <div class="lset-seg">
         <button type="button" :class="{ on: s.lyricsHighlight !== 'karaoke' }"
@@ -161,6 +163,7 @@
           По словам
         </button>
       </div>
+      </template>
 
       <label class="lset-range" style="margin-top: 10px">
         <span class="lset-range-top">
@@ -176,7 +179,7 @@
         />
       </label>
 
-      <label class="lset-range">
+      <label v-if="!s.economyMode" class="lset-range">
         <span class="lset-range-top">
           <span>Размытие строк</span><b>{{ s.lyricsLineBlur }} px</b>
         </span>
@@ -192,7 +195,8 @@
     </div>
 
     </template>
-    <div v-else-if="section === 'Фон и клип'" class="lset-group">
+    <template v-else-if="section === 'Фон и клип'">
+    <div v-if="!s.economyMode" class="lset-group">
       <div class="lset-group-head">Фон</div>
 
       <div class="lset-seg">
@@ -254,6 +258,7 @@
       </label>
       <ClipLyricsSettings />
     </div>
+    </template>
     <template v-else>
     <div class="lset-group">
       <div class="lset-group-head">Плеер</div>
@@ -290,6 +295,7 @@
         <span class="lset-track"><i /></span>
       </button>
 
+      <template v-if="!s.economyMode">
       <button
         type="button"
         class="lset-switch"
@@ -322,6 +328,7 @@
         <span class="lset-track" aria-hidden="true"><i /></span>
       </button>
       <div class="lset-hint">Редкие эффекты на отдельных словах.</div>
+      </template>
     </div>
 
     <div class="lset-group">
@@ -410,6 +417,7 @@
 </template>
 
 <script setup lang="ts">
+import EconomyNotice from "@/components/settings/EconomyNotice.vue";
 import ClipLyricsSettings from "./ClipLyricsSettings.vue";
 import LyricsToolOrder from "./LyricsToolOrder.vue";
 import { MAX_MUSIC_VIDEO_BLUR } from "@/stores/ui/defaults";
@@ -433,7 +441,7 @@ const offsetLabel = computed(() => {
 const ui = useUiStore();
 const s = computed(() => ui.settings);
 const pages = ['Текст', 'Фон и клип', 'Ещё'] as const;
-const section = ref<typeof pages[number]>(ui.settings.musicVideoBackground ? 'Фон и клип' : 'Текст');
+const section = ref<typeof pages[number]>(ui.videoBackgroundEnabled ? 'Фон и клип' : 'Текст');
 
 type NumericKey =
   | "musicVideoBlur"
