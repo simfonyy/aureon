@@ -128,10 +128,10 @@ onBeforeUnmount(() => {
 .dock-cover :deep(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dock-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); }
 .dock-controls { display: flex; align-items: center; flex: 1; min-width: 0; padding: 0 8px; gap: 3px; animation: dock-reveal .18s ease-out; }
-.dock-controls span { flex: 1; min-width: 0; }
+.dock-controls > span { flex: 1 1 0; min-width: 0; contain: inline-size; }
 .dock-controls strong, .dock-controls small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-controls small { color: var(--fg-dim); }
-.dock-controls button { width: 28px; height: 32px; border-radius: 7px; background: transparent; }
+.dock-controls button { flex: 0 0 28px; height: 32px; border-radius: 7px; background: transparent; }
 .dock-controls button:hover { background: var(--hover); }
 @keyframes dock-reveal { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dock-controls { animation: none; } }
