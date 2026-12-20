@@ -2,13 +2,13 @@
   <div ref="panel" class="pe-panel" @contextmenu.stop.prevent @pointerdown.stop>
     <div class="pe-panel-head">
       <div class="pe-panel-copy">
-        <div class="pe-panel-title">Редактор плеера</div>
+        <div class="pe-panel-title">Редактор плеера <span>{{ s.playerLayout === 'inline' ? 'В строку' : 'Классика' }}</span></div>
         <div class="pe-panel-sub">
-          Кнопки можно перетаскивать между частями плеера.
+          Перетаскивай кнопки на панели. У каждого вида своя расстановка.
         </div>
       </div>
       <div class="pe-panel-actions">
-        <button type="button" class="pe-act" @click="ui.resetPlayerLayout()">
+        <button type="button" class="pe-act" @click="ui.resetPlayerLayout(true)">
           Сбросить
         </button>
         <button type="button" class="pe-act" @click="ui.cancelEdit()">
@@ -112,12 +112,16 @@
         <div
           class="pe-tray"
           :class="{ over: trayOver }"
-          @dragover.prevent="trayOver = true"
+          @dragenter.prevent="onTrayOver"
+          @dragover.prevent="onTrayOver"
           @dragleave="trayOver = false"
           @drop.prevent="onDropHide"
         >
-          <span
+          <button
             v-for="id in hidden"
+            type="button"
+            :aria-label="'Вернуть на панель — ' + labelOf(id)"
+            @click="restoreButton(id)"
             :key="id"
             class="pe-chip"
             draggable="true"
@@ -125,13 +129,13 @@
           >
             <Icon :name="iconOf(id)" :size="13" />
             {{ labelOf(id) }}
-          </span>
+          </button>
           <span v-if="!hidden.length" class="pe-tray-empty">
             Перетащите сюда ненужные кнопки
           </span>
         </div>
         <div class="pe-tray-hint">
-          Чтобы вернуть кнопку, перетащите её на плеер.
+          Нажми на кнопку или перетащи её на панель.
         </div>
       </div>
     </div>
@@ -143,7 +147,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "@/components/Icon.vue";
 import EditRange from "@/components/player/EditRange.vue";
 import EditSwitch from "@/components/player/EditSwitch.vue";
-import { playerButtonCatalog } from "@/stores/ui/playerButtons";
+import { defaultPlayerButtonSlots, playerButtonCatalog } from "@/stores/ui/playerButtons";
 import type { PlayerButtonId } from "@/stores/ui/playerButtons";
 import { useUiStore } from "@/stores/ui/index";
 
@@ -168,9 +172,19 @@ function iconOf(id: PlayerButtonId): string {
   return playerButtonCatalog.find((item) => item.id === id)?.icon ?? "drag";
 }
 
+function restoreButton(id: PlayerButtonId) {
+  const zone = defaultPlayerButtonSlots[id];
+  ui.movePlayerButton(id, zone === "off" ? "right" : zone, Infinity);
+}
+
 function onDragStart(id: PlayerButtonId, event: DragEvent) {
   event.dataTransfer?.setData("text/plain", id);
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+}
+
+function onTrayOver(event: DragEvent) {
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  trayOver.value = true;
 }
 
 function onDropHide(event: DragEvent) {
@@ -243,6 +257,14 @@ onBeforeUnmount(() => { observer?.disconnect(); window.removeEventListener("keyd
   font-size: 1.14rem;
   font-weight: 710;
   letter-spacing: -.038em;
+}
+
+.pe-panel-title span {
+  margin-inline-start: 6px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .pe-panel-sub {

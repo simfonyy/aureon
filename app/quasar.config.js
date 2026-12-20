@@ -1,5 +1,7 @@
 import { defineConfig } from "@quasar/app-vite/wrappers";
 import { fileURLToPath } from "node:url";
+import { releaseBadgePlugin } from './scripts/build/release-bases.mjs';
+import { version } from './package.json';
 import { prepareFeatureAssets } from './scripts/prepare-feature-assets.mjs';
 
 export default defineConfig(() => {
@@ -14,7 +16,8 @@ export default defineConfig(() => {
       beforeDev: prepareFeatureAssets,
       beforeBuild: prepareFeatureAssets,
       extendViteConf(config) {
-
+        config.plugins ??= [];
+        config.plugins.push(releaseBadgePlugin(version));
         config.server ??= {};
         config.server.watch = { ...config.server.watch, ignored: ["**/src-tauri/**"] };
       },

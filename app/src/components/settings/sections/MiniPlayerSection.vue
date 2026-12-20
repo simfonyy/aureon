@@ -1,7 +1,7 @@
 <template>
   <section id="settings-mini" class="settings-group">
     <div class="setting-row" data-setting="Вид мини-плеера">
-      <div class="setting-copy"><b>Вид мини-плеера</b></div>
+      <div class="setting-copy"><b>Вид мини-плеера<NewBadge feature="miniCover" /></b></div>
       <div class="settings-choice player-view-choice mini-choice" role="group" aria-label="Вид мини-плеера">
         <button v-for="item in layouts" :key="item.id" type="button"
           :class="{ on: ui.settings.miniLayout === item.id }" :aria-pressed="ui.settings.miniLayout === item.id"
@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import NewBadge from "@/components/NewBadge.vue";
 import Icon from "@/components/Icon.vue";
 import MiniLayoutEditor from "@/components/player/MiniLayoutEditor.vue";
 import SettingToggle from "@/components/settings/SettingToggle.vue";

@@ -52,6 +52,8 @@ pub fn run() {
         }
         if let Some(main) = context.config_mut().app.windows.iter_mut().find(|w| w.label == "main") {
             main.create = false;
+            main.transparent = true;
+            main.background_color = None;
         }
         context
     };

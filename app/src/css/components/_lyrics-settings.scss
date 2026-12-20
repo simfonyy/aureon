@@ -1,8 +1,6 @@
 .lyrics-settings {
   --clip-control-fg: #f4f2f7;
   --clip-control-dim: #b8b3c0;
-  --clip-control-line: rgba(255, 255, 255, 0.12);
-  --clip-control-surface: #1b191f;
   position: absolute;
   z-index: 8;
   top: 58px;
@@ -70,12 +68,24 @@
 .lyrics-settings .lset-body .clip-lyrics-options {
   margin: 16px 0 0;
   padding: 12px 0 2px;
-  label { color: var(--clip-control-dim); }
-  input[type="range"] {
-    appearance: none; height: 3px; border-radius: 3px; background: #ffffff29;
-    &::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: white; }
+  .setting-row { min-height: 0; padding: 6px 0; border: 0; color: var(--clip-control-fg); }
+  .setting-copy b { font-size: 12px; font-weight: 500; color: var(--clip-control-dim); }
+  .setting-copy span, .setting-number { font-size: 11.5px; color: var(--clip-control-fg); }
+  .setting-slider-row { display: flex; align-items: center; justify-content: space-between; }
+  .q-slider { color: var(--clip-control-fg); }
+  .q-slider__track { background: #ffffff26; }
+  .q-slider__selection { background: var(--clip-control-fg); }
+  .setting-slider-control {
+    display: grid; align-items: center; grid-template-columns: 44px minmax(0, 1fr);
+    gap: 13px; width: 66%; padding-right: 8px;
   }
-  output { color: white; }
+  .settings-choice {
+    background: #ffffff0a;
+    button {
+      color: var(--clip-control-dim);
+      &.on { background: #ffffff21; color: #fff; }
+    }
+  }
 }
 
 .lset-reset {

@@ -34,6 +34,15 @@ export function wordFill(word: KaraokeWord, now: number): number {
   return Math.max(0, Math.min(100, (now - word.start) / Math.max(1, word.end - word.start) * 100));
 }
 
+export function wordLift(word: KaraokeWord, now: number): number {
+  const duration = word.end - word.start;
+  if (duration <= 100 || now <= word.start || now >= word.end) return 0;
+  const edge = Math.min((now - word.start) / Math.min(270, duration * .42),
+    (word.end - now) / Math.min(400, duration * .58), 1);
+  const strength = Math.min(1, (duration - 100) / 640);
+  return edge * edge * (3 - 2 * edge) * strength;
+}
+
 export function vocalCountdown(start: number | undefined, now: number): number {
   if (start === undefined || start < 3000) return 0;
   const left = start - now;

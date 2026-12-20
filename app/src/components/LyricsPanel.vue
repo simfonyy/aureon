@@ -203,7 +203,7 @@
               `align-${s.align}`,
               { 'hl-karaoke': karaoke },
               `ann-${markMode}`,
-              { motion: motionAllowed && synced, plain: !synced },
+              { motion: phraseMotion && synced, plain: !synced },
             ]"
           >
             <template v-if="synced">
@@ -385,7 +385,7 @@ import TrackMenu from "@/components/TrackMenu.vue";
 import { api } from "@/api/client";
 import type { GeniusQuote } from "@/api/types";
 import { audio, playbackEvents } from "@/lib/audio";
-import { lineWords, vocalCountdown, wordFill } from "@/lib/karaoke";
+import { lineWords, vocalCountdown, wordFill, wordLift } from "@/lib/karaoke";
 import { createScrollFollower } from "@/lib/smoothScroll";
 import { artistNames, formatDuration } from "@/lib/format";
 import { vSeekPreview } from "@/components/player/seekPreview";
@@ -475,7 +475,8 @@ function scrollToLine(index: number) {
   if (!el || !area) return;
   const scrollTarget = area.getScrollTarget() as HTMLElement;
   const target = Math.max(0, Math.min(scrollTarget.scrollHeight - scrollTarget.clientHeight, el.offsetTop - area.$el.clientHeight * 0.36));
-  scrollFollower.move(target, motionAllowed.value && !audio.paused && !audio.seeking);
+  const nearby = Math.abs(target - scrollTarget.scrollTop) <= scrollTarget.clientHeight * 1.25;
+  scrollFollower.move(target, nearby && motionAllowed.value && !audio.paused && !audio.seeking);
 }
 function findNext() {
   if (!searchMatches.value.length) return;
@@ -492,6 +493,9 @@ let manualScrollTimer: ReturnType<typeof setTimeout> | undefined;
 const manualScrolling = ref(false);
 onBeforeUnmount(() => { scrollFollower.stop(); clearTimeout(manualScrollTimer); });
 watch(scroller, area => { if (!area) scrollFollower.stop(); });
+watch(motionAllowed, enabled => {
+  if (!enabled && !manualScrolling.value && !searchText.value.trim()) scrollToLine(activeIndex.value);
+});
 
 const ARTWORK_MIN_WIDTH = 720;
 const root = ref<HTMLElement | null>(null);
@@ -806,24 +810,52 @@ function setWordRef(element: unknown, line: number, word: number) {
   const id=fxWordId(line,word);
   if (element instanceof HTMLElement) wordRefs.set(id,element); else wordRefs.delete(id);
 }
-let lastWordLine = -1;
-watchPostEffect(() => {
+const phraseMotion = computed(() => motionAllowed.value && !manualScrolling.value && !searchText.value && !player.pendingResume);
+const activeWords = computed(() => {
   const line = karaoke.value ? activeIndex.value : -1;
-  if (lastWordLine >= 0 && lastWordLine !== line) {
-    for (const el of lineRefs.value[lastWordLine]?.querySelectorAll('.word-singing') ?? []) {
-      el.classList.remove('word-singing');
+  if (line < 0) return [];
+  return (words.value[line] ?? []).map((word, index) => ({
+    word, el: wordRefs.get(fxWordId(line, index)), fill: -1, lift: 0,
+  }));
+});
+
+let previousWords: typeof activeWords.value = [];
+watchPostEffect(() => {
+  const row = activeWords.value;
+  if (previousWords !== row) {
+    for (const { el } of previousWords) {
+      if (!el) continue;
+      el.classList.remove("word-singing", "word-sung");
+      el.style.removeProperty("--word-fill");
+      el.style.removeProperty("transform");
+    }
+    previousWords = row;
+  }
+  if (!row.length) return;
+  const now = clockMs.value;
+  const animate = phraseMotion.value;
+  for (const item of row) {
+    const { word, el } = item;
+    if (!el) continue;
+    const fill = wordFill(word, now);
+    if (item.fill !== fill) {
+      const singing = fill > 0 && fill < 100;
+      if (item.fill <= 0 || item.fill >= 100 || !singing) {
+        el.classList.toggle("word-singing", singing);
+        el.classList.toggle("word-sung", fill === 100);
+      }
+      if (singing) el.style.setProperty("--word-fill", fill.toFixed(2) + "%");
+      else el.style.removeProperty("--word-fill");
+      item.fill = fill;
+    }
+    const lift = animate ? wordLift(word, now) : 0;
+    if (lift !== item.lift) {
+      el.style.transform = lift
+        ? `translate3d(0, ${(-.088 * lift).toFixed(4)}em, 0) scale(${(1 + .018 * lift).toFixed(4)})`
+        : "";
+      item.lift = lift;
     }
   }
-  lastWordLine = line;
-  if (line < 0) return;
-  const now = clockMs.value;
-  words.value[line]?.forEach((word, index) => {
-    const element = wordRefs.get(fxWordId(line, index));
-    if (!element) return;
-    const fill = Math.round(wordFill(word, now) * 10) / 10 + '%';
-    if (element.style.getPropertyValue('--word-fill') !== fill) element.style.setProperty('--word-fill', fill);
-    element.classList.toggle('word-singing', now >= word.start && now < word.end);
-  });
 });
 
 const fxAllowed=computed(()=>fx.enabled && motionAllowed.value && synced.value && player.showLyrics && !player.pendingResume);

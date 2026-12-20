@@ -19,6 +19,9 @@ export function useWindowState() {
       if (disposed || request !== revision) return;
       expanded.value = maximized || nativeFullscreen;
       fullscreen.value = nativeFullscreen;
+      if (typeof document !== 'undefined') {
+        document.documentElement.toggleAttribute('data-window-expanded', expanded.value);
+      }
       ready.value = true;
     } catch { /* Browser preview has no native window. */ }
   }

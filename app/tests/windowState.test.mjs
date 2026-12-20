@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
-test('window state tracks external maximize/restore and removes its resize listener', async () => {
+test('window state tracks external maximize/restore and removes its resize listener', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const attributes = new Set();
+  globalThis.document = { documentElement: { toggleAttribute(name, value) {
+    if (value) attributes.add(name); else attributes.delete(name);
+  } } };
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
   let mounted, unmount, resize;
   let maximized = true, fullscreen = false, removed = false;
   globalThis.windowStateFixture = {
@@ -25,11 +34,13 @@ test('window state tracks external maximize/restore and removes its resize liste
   const state = useWindowState();
   await mounted();
   assert.equal(state.ready.value, true);
+  assert.equal(attributes.has('data-window-expanded'), true);
   assert.equal(state.expanded.value, true);
   assert.equal(state.fullscreen.value, false);
   maximized = false; resize();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(state.expanded.value, false);
+  assert.equal(attributes.has('data-window-expanded'), false);
   await state.toggle();
   assert.equal(maximized, true);
   assert.equal(state.expanded.value, true);
@@ -37,7 +48,9 @@ test('window state tracks external maximize/restore and removes its resize liste
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(state.expanded.value, true);
   assert.equal(state.fullscreen.value, true);
+  assert.equal(attributes.has('data-window-expanded'), true);
   await state.toggle();
+  assert.equal(attributes.has('data-window-expanded'), false);
   assert.equal(fullscreen, false);
   assert.equal(state.expanded.value, false);
   unmount();

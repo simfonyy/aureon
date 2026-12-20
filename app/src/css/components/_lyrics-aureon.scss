@@ -75,8 +75,14 @@
 .lyrics-wrap .lyrics-scroll { min-width: 0; width: 100%; mask-image: linear-gradient(transparent,black 12%,black 84%,transparent); }
 .lyrics-wrap .lyrics-lines { padding: 28vh 10px 45vh; }
 .lyrics-wrap .lyric-line { position: relative; padding: 11px 0 11px 24px; font-size: clamp(22px, var(--lyrics-size), 58px); transform: none; }
-.lyrics-wrap .lyric-line.on { transform: none; text-shadow: 0 2px 32px #f3adc33d; }
-.lyrics-wrap .lyrics-lines.motion .lyric-line.on { animation: none; }
+.lyrics-wrap .lyric-line.on { transform: none; }
+.lyrics-wrap .lyrics-lines.motion {
+  .lyric-line.near:not(.past) { transform: translateY(.09em) scale(.978); }
+  .lyric-line.near.past { transform: translateY(-.055em) scale(.972); }
+  .lyric-line.far { transform: scale(.958); }
+  .lyric-line.on { transform: none; }
+}
+.lyrics-wrap.clip-subtitles .lyrics-lines.motion .lyric-line:not(.on) { transform: scale(.98); }
 .lyrics-wrap .lyric-line.matched .lyric-text, .lyrics-wrap .lyrics-plain-text .matched .lyric-text { text-decoration: underline; text-decoration-color: var(--lyrics-rose); text-underline-offset: 7px; }
 .lyrics-wrap .lyric-line.found, .lyrics-wrap .lyrics-plain-text .found { background: #edb6d414; border-radius: 8px; }
 .lyrics-wrap .lyrics-lines.plain { padding-top: 25px; padding-left: 10px; }
@@ -167,8 +173,6 @@
 .lyrics-meta-swap-enter-active, .lyrics-meta-swap-leave-active { transition: opacity 140ms, transform 180ms; }
 .lyrics-meta-swap-enter-from { opacity: 0; transform: translateY(5px); }
 .lyrics-meta-swap-leave-to { opacity: 0; transform: translateY(-5px); }
-.lyrics-lines.motion .lyric-line.on .lyric-word { animation: none; }
-@keyframes lyrics-word-reveal { from { opacity: .45; filter: blur(1px); } to { opacity: 1; filter: none; } }
 
 .lyrics-wrap .lyrics-content { position: relative; }
 .lyrics-wrap .lyrics-scroll { transition: opacity 280ms ease, transform 280ms ease; }
@@ -187,19 +191,33 @@
 .countdown-number-enter-active, .countdown-number-leave-active { transition: opacity 160ms ease, transform 200ms ease; }
 .countdown-number-enter-from { opacity: 0; transform: translateY(10px) scale(.85); }
 .countdown-number-leave-to { opacity: 0; transform: translateY(-10px) scale(1.1); }
-.lyrics-wrap .lyrics-lines.hl-karaoke .lyric-line.on .lyric-word {
+.lyrics-wrap .lyric-word {
   display: inline-block;
+  max-width: 100%;
   white-space: pre-wrap;
-  color: transparent;
-  background-image: linear-gradient(90deg, #fff var(--word-fill, 0%), #888 var(--word-fill, 0%));
-  background-clip: text;
-  -webkit-background-clip: text;
-  box-decoration-break: clone;
-  transition: transform 160ms ease;
+  overflow-wrap: anywhere;
+  transform-origin: 50% 68%;
 }
-.lyrics-wrap .lyrics-lines.hl-karaoke .lyric-line.on { text-shadow: none; }
-.lyrics-wrap .lyric-word { display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.lyrics-wrap .lyrics-lines.hl-karaoke.motion .lyric-line.on .lyric-word { animation: none; }
+
+.lyrics-wrap .lyrics-lines.hl-karaoke .lyric-line.on {
+  text-shadow: none;
+  --vocal-rest: #ffffff80;
+  .lyric-word { color: var(--vocal-rest); }
+  .word-sung { color: white; }
+  .word-singing {
+    --edge: clamp(.07em, 9%, .24em);
+    color: transparent;
+    background-image: linear-gradient(90deg, #fff calc(var(--word-fill) - var(--edge)),
+      var(--vocal-ink, #fff) var(--word-fill), var(--vocal-rest) calc(var(--word-fill) + var(--edge)));
+    background-clip: text;
+    -webkit-background-clip: text;
+    box-decoration-break: clone;
+  }
+}
+.lyrics-wrap.glow .lyrics-lines.hl-karaoke.motion .word-singing {
+  --vocal-ink: color-mix(in srgb, var(--lyrics-rose, #ffd7ec) 58%, white);
+  text-shadow: 0 0 .42em #fff3;
+}
 @keyframes lyrics-track-selected { from { box-shadow: inset 3px 0 #edb6d4, 0 0 20px #edb6d42a; } to { box-shadow: inset 3px 0 #edb6d480, 0 0 22px #d2b0d00b; } }
 @media (prefers-reduced-motion: reduce) { .lyrics-wrap, .lyrics-wrap *, .lyrics-wrap *::before { animation: none !important; transition: none !important; } }
 @keyframes aureon-lyrics-open { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

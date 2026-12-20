@@ -4,6 +4,18 @@ body,
   height: 100%;
 }
 
+html[data-aureon-frame]:root {
+  color-scheme: normal;
+  &, body { background: transparent; }
+  body { color-scheme: dark; }
+  &[data-mode="light"] body { color-scheme: light; }
+  &:not([data-mini]) #q-app { background: var(--bg); }
+  &[data-mini] body { clip-path: inset(0 round 16px); }
+  &:not([data-window-expanded]):not([data-mini]) body {
+    clip-path: inset(0 round 22px);
+  }
+}
+
 :root {
   color-scheme: dark;
 }

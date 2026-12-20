@@ -3,6 +3,7 @@
     <SettingToggle
       class="economy-toggle"
       label="Экономрежим"
+      feature="economy"
       :description="ui.settings.economyMode ? 'Кеш уменьшен, сфера и фоновые клипы отключены. Через 10 секунд без действий плеер освобождает часть памяти.' : 'Экономит память во время прослушивания. Отключает сферу, анимации и фоновые клипы. Качество звука сохраняется.'"
       :model-value="ui.settings.economyMode"
       @update:model-value="ui.set('economyMode', $event)"

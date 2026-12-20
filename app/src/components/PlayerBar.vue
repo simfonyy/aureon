@@ -12,12 +12,13 @@
         @pointerdown="startResize('height', $event)"
       />
       <div
+        v-if="!strip"
         class="pe-grip pe-grip-meta"
         title="Тяни влево или вправо — ширина блока с треком"
         @pointerdown="startResize('meta', $event)"
       />
 
-      <PlayerEditor />
+      <PlayerEditor @drop="endDrag" />
     </template>
     <div class="player-left">
       <button
@@ -35,6 +36,12 @@
       </button>
 
       <div class="player-meta">
+        <div
+          v-if="strip && editMode"
+          class="pe-grip pe-grip-meta"
+          title="Ширина блока с треком"
+          @pointerdown="startResize('meta', $event)"
+        />
         <div class="player-title-row">
           <Transition name="pb-swap" mode="out-in">
             <span
@@ -90,6 +97,7 @@
         v-if="leftButtons.length || editMode"
         class="player-zone player-zone-left"
         :data-zone-label="editMode ? 'Слева' : null"
+        @dragenter.prevent="onZoneOver('left', $event)"
         @dragover.prevent="onZoneOver('left', $event)"
         @dragleave="onZoneLeave($event)"
         @drop.prevent="onZoneDrop('left', $event)"
@@ -98,6 +106,7 @@
           <i v-if="caretAt('left', index)" class="pe-caret" />
           <span
             class="pe-item"
+            :data-player-button="id"
             :class="{ dragging: dragId === id }"
             :draggable="editMode"
             @dragstart="startDrag(id, $event)"
@@ -115,6 +124,7 @@
         class="player-controls"
         :class="{ 'with-ratings': inlineRatings }"
         :data-zone-label="editMode ? 'Центр' : null"
+        @dragenter.prevent="onZoneOver('center', $event)"
         @dragover.prevent="onZoneOver('center', $event)"
         @dragleave="onZoneLeave($event)"
         @drop.prevent="onZoneDrop('center', $event)"
@@ -124,6 +134,7 @@
           <i v-if="caretAt('center', index)" class="pe-caret" />
           <span
             class="pe-item"
+            :data-player-button="id"
             :class="{ dragging: dragId === id }"
             :draggable="editMode"
             @dragstart="startDrag(id, $event)"
@@ -142,6 +153,7 @@
     <div
       class="player-right"
       :data-zone-label="editMode ? 'Справа' : null"
+      @dragenter.prevent="onZoneOver('right', $event)"
       @dragover.prevent="onZoneOver('right', $event)"
       @dragleave="onZoneLeave($event)"
       @drop.prevent="onZoneDrop('right', $event)"
@@ -158,6 +170,7 @@
         <i v-if="caretAt('right', index)" class="pe-caret" />
         <span
           class="pe-item"
+          :data-player-button="id"
           :class="{ dragging: dragId === id }"
           :draggable="editMode"
           @dragstart="startDrag(id, $event)"
@@ -258,8 +271,8 @@ watch(
 );
 
 const screen = useQuasar().screen;
-const compact = computed(() => screen.width <= 1080 && !ui.settings.playerEditMode);
-const strip = computed(() => ui.settings.playerLayout === "inline" && !ui.settings.playerEditMode && screen.width >= 760);
+const strip = computed(() => ui.settings.playerLayout === "inline" && screen.width >= 760);
+const compact = computed(() => !strip.value && screen.width <= 1080 && !ui.settings.playerEditMode);
 const inlineRatings = computed(() => !strip.value && !ui.settings.playerEditMode && screen.width >= 940
   && ui.settings.playerProgressWidth === 100 && ui.settings.playerGap <= 10 && ui.settings.playerIconSize <= 20
   && ui.playerZoneButtons("left").join() === "like,dislike"
@@ -271,14 +284,13 @@ const groups = computed(() => {
   if (!compact.value) return { left, center, right, overflow: [] };
   const direct = ["volume"];
   if (screen.width >= 760) direct.push("mini");
-  if (strip.value) direct.push("prev", "play", "next");
+  direct.push("prev", "play", "next");
   const show = (id: PlayerButtonId) => direct.includes(id);
-  const showCenter = (id: PlayerButtonId) => !strip.value || center.length <= 5 || show(id);
   return {
     left: left.filter(show),
-    center: center.filter(showCenter),
+    center,
     right: right.filter(show),
-    overflow: [...left.filter(id => !show(id)), ...center.filter(id => !showCenter(id)), ...right.filter(id => !show(id))],
+    overflow: [...left.filter(id => !show(id)), ...right.filter(id => !show(id))],
   };
 });
 const leftButtons = computed(() => groups.value.left);
@@ -346,6 +358,7 @@ function onZoneLeave(event: DragEvent) {
 }
 
 function onZoneDrop(zone: PlayerZone, event: DragEvent) {
+  if (!editMode.value) return;
   const dropped = event.dataTransfer?.getData("text/plain") as
     PlayerButtonId | undefined;
   const id = dragId.value ?? (dropped || null);
@@ -401,7 +414,10 @@ function startResize(kind: ResizeKind, event: PointerEvent) {
     const bar = (event.currentTarget as HTMLElement).closest(".player-bar") as HTMLElement;
     const css = getComputedStyle(bar);
     resizeLimit = playerMetaLimit(bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight));
-    startValue = bar.querySelector(".player-left")?.getBoundingClientRect().width ?? Math.min(startValue, resizeLimit);
+    const target = bar.querySelector(strip.value ? ".player-meta" : ".player-left");
+    if (target) {
+      startValue = target.getBoundingClientRect().width + (strip.value ? ui.settings.playerCoverSize + 12 : 0);
+    }
   }
   window.addEventListener("pointermove", onResizeMove);
   window.addEventListener("pointerup", onResizeUp);
@@ -467,6 +483,7 @@ onBeforeUnmount(() => {
   width: 2px;
   height: 22px;
   flex: 0 0 2px;
+  margin-inline: calc(-1px - var(--strip-action-gap, var(--player-gap, 6px)) / 2);
   align-self: center;
   border-radius: 2px;
   background: var(--accent);
@@ -519,6 +536,16 @@ onBeforeUnmount(() => {
   height: 60%;
   border-radius: 3px;
   cursor: ew-resize;
+}
+
+.player-strip.player-edit .player-meta {
+  position: relative;
+}
+
+.player-strip .pe-grip-meta {
+  inset: 5% -7px auto auto;
+  height: 90%;
+  width: 4px;
 }
 
 .pe-hint {

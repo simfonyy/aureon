@@ -182,3 +182,60 @@ test('old window dimensions are constrained to the native mini player limits', t
   assert.equal(ui.settings.miniPadding, 26);
   assert.equal(ui.settings.miniOpacity, 40);
 });
+
+test('inline editor imports the existing order once and keeps both layouts independent', t => {
+  storedSettings(t, {
+    playerLayout: 'inline',
+    playerButtons: { like: 'right', speed: 'left', play: 'off', volume: 'bad' },
+    playerOrder: ['speed', 'like', 'prev', 'play', 'next', 'like', 'obsolete'],
+  });
+  const ui = useUiStore(createPinia());
+  assert.deepEqual(ui.playerZoneButtons('left'), ['speed', 'dislike']);
+  assert.equal(ui.playerZone('play'), 'center');
+  assert.equal(ui.playerZone('volume'), 'right');
+  ui.togglePlayerEdit(true);
+  ui.movePlayerButton('speed', 'center', 1);
+  ui.movePlayerButton('like', 'off', 0);
+  ui.movePlayerButton('play', 'off', 0);
+  ui.movePlayerButton('unknown', 'center', 0);
+  ui.movePlayerButton('next', 'center', 0);
+  assert.equal(useUiStore(createPinia()).playerZone('like'), 'right');
+  ui.finishEdit();
+  const fresh = useUiStore(createPinia());
+  assert.deepEqual(fresh.playerZoneButtons('center'), ['next', 'prev', 'speed', 'play', 'shuffle', 'repeat']);
+  assert.equal(fresh.playerZone('like'), 'off');
+  assert.equal(fresh.playerOrderList().includes('unknown'), false);
+  fresh.resetPlayerLayout();
+  assert.equal(fresh.playerZone('speed'), 'center');
+  fresh.set('playerLayout', 'classic');
+  assert.deepEqual(fresh.playerZoneButtons('left'), ['speed', 'dislike']);
+  assert.equal(fresh.playerZone('like'), 'right');
+  fresh.setPlayerZone('like', 'center');
+  fresh.set('playerLayout', 'inline');
+  assert.equal(fresh.playerZone('like'), 'off');
+  fresh.togglePlayerEdit(true);
+  fresh.resetPlayerLayout(true);
+  assert.equal(fresh.playerZone('speed'), 'off');
+  fresh.cancelEdit();
+  assert.equal(fresh.playerZone('speed'), 'center');
+  fresh.togglePlayerEdit(true);
+  fresh.resetPlayerLayout(true);
+  fresh.finishEdit();
+  const restored = useUiStore(createPinia());
+  assert.equal(restored.settings.playerLayout, 'inline');
+  assert.deepEqual(restored.playerZoneButtons('center'), ['shuffle', 'prev', 'play', 'next', 'repeat']);
+  restored.set('playerLayout', 'classic');
+  assert.equal(restored.playerZone('like'), 'center');
+  assert.equal(restored.playerZone('speed'), 'left');
+});
+
+test('cancel restores the initial button layout when the editor is opened twice', t => {
+  storedSettings(t, { playerLayout: 'inline', playerInlineButtons: { play: 'off', sleep: 'right' } });
+  const ui = useUiStore(createPinia());
+  ui.togglePlayerEdit(true);
+  ui.movePlayerButton('sleep', 'left', 0);
+  ui.togglePlayerEdit(true);
+  ui.cancelEdit();
+  assert.equal(useUiStore(createPinia()).playerZone('sleep'), 'right');
+  assert.equal(ui.playerZone('play'), 'center');
+});

@@ -26,6 +26,7 @@ watch(() => ui.settings.economyMode, enabled => {
 }, { immediate: true });
 
 if (mainWindow && isTauri()) {
+  document.documentElement.toggleAttribute('data-aureon-frame', /Windows/i.test(navigator.userAgent));
   watch(() => ui.settings.economyMode, (enabled, _, cleanup) => {
     const update = (idle: boolean) => { void api.setResourceMode(enabled, idle).catch(console.warn); };
     if (enabled) cleanup(monitorWebviewActivity(update));

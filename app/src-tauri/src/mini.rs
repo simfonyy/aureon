@@ -3,28 +3,83 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static MINI_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(windows)]
-fn update_outline(hwnd: windows::Win32::Foundation::HWND, size: tauri::PhysicalSize<u32>, scale: f64) {
+fn outline_diameter(scale: f64, mini: bool, expanded: bool) -> i32 {
+    if !mini && expanded {
+        return 0;
+    }
+    let radius = if mini { 16.0 } else { 22.0 };
+    ((radius * scale - 1.5).max(1.0) * 2.0).round() as i32
+}
+
+#[cfg(windows)]
+fn update_outline(
+    hwnd: windows::Win32::Foundation::HWND,
+    size: tauri::PhysicalSize<u32>,
+    scale: f64,
+    expanded: bool,
+) {
+    use std::sync::Mutex;
     use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
-    if size.width == 0 || size.height == 0 { return; }
-    let diameter = (32.0 * scale).round() as i32;
-    unsafe {
-        let region = CreateRoundRectRgn(0, 0, size.width as i32 + 1, size.height as i32 + 1, diameter, diameter);
-        if !region.is_invalid() && SetWindowRgn(hwnd, Some(region), true) == 0 {
-            let _ = DeleteObject(region.into());
+    static LAST: Mutex<Option<(isize, u32, u32, i32)>> = Mutex::new(None);
+
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
+    let diameter = outline_diameter(scale, MINI_ACTIVE.load(Ordering::Acquire), expanded);
+    let key = (hwnd.0 as isize, size.width, size.height, diameter);
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == Some(key) {
+            return;
+        }
+        *last = Some(key);
+    }
+    let applied = unsafe {
+        if diameter == 0 {
+            SetWindowRgn(hwnd, None, true) != 0
+        } else {
+            let region = CreateRoundRectRgn(
+                0, 0, size.width as i32 + 1, size.height as i32 + 1, diameter, diameter,
+            );
+            if region.is_invalid() {
+                false
+            } else if SetWindowRgn(hwnd, Some(region), true) == 0 {
+                let _ = DeleteObject(region.into());
+                false
+            } else {
+                true
+            }
+        }
+    };
+    if !applied {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == Some(key) {
+            *last = None;
         }
     }
 }
 
 #[cfg(windows)]
+pub fn apply_outline(window: &WebviewWindow) {
+    if let (Ok(hwnd), Ok(size), Ok(scale)) = (window.hwnd(), window.outer_size(), window.scale_factor()) {
+        let expanded = window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false);
+        update_outline(hwnd, size, scale, expanded);
+    }
+}
+
+#[cfg(windows)]
 pub fn resize_outline(window: &tauri::Window, event: &tauri::WindowEvent) {
-    if window.label() != "main" || !MINI_ACTIVE.load(Ordering::Acquire) { return; }
-    let size = match event {
-        tauri::WindowEvent::Resized(size) => *size,
-        tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => *new_inner_size,
+    if window.label() != "main" {
+        return;
+    }
+    let (size, scale) = match event {
+        tauri::WindowEvent::Resized(size) => (*size, window.scale_factor().ok()),
+        tauri::WindowEvent::ScaleFactorChanged { new_inner_size, scale_factor, .. } => (*new_inner_size, Some(*scale_factor)),
         _ => return,
     };
-    if let (Ok(hwnd), Ok(scale)) = (window.hwnd(), window.scale_factor()) {
-        update_outline(hwnd, size, scale);
+    if let (Ok(hwnd), Some(scale)) = (window.hwnd(), scale) {
+        let expanded = window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false);
+        update_outline(hwnd, size, scale, expanded);
     }
 }
 
@@ -102,9 +157,7 @@ pub fn enter_mini_player(
     win.set_always_on_top(pinned.unwrap_or(false)).map_err(|e| e.to_string())?;
     MINI_ACTIVE.store(true, Ordering::Release);
     #[cfg(windows)]
-    if let (Ok(hwnd), Ok(size), Ok(scale)) = (win.hwnd(), win.outer_size(), win.scale_factor()) {
-        update_outline(hwnd, size, scale);
-    }
+    apply_outline(&win);
 
     if let Ok(Some(monitor)) = win.current_monitor() {
         let scale = monitor.scale_factor();
@@ -208,10 +261,6 @@ pub fn exit_mini_player(app: AppHandle) -> Result<(), String> {
 
     win.set_always_on_top(false).map_err(|e| e.to_string())?;
     MINI_ACTIVE.store(false, Ordering::Release);
-    #[cfg(windows)]
-    if let Ok(hwnd) = win.hwnd() {
-        unsafe { windows::Win32::Graphics::Gdi::SetWindowRgn(hwnd, None, true); }
-    }
     win.set_resizable(true).map_err(|e| e.to_string())?;
     win.set_max_size(None::<LogicalSize<f64>>)
         .map_err(|e| e.to_string())?;
@@ -219,6 +268,8 @@ pub fn exit_mini_player(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     win.set_size(LogicalSize::new(1200.0, 800.0))
         .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    apply_outline(&win);
     let _ = win.center();
     let _ = win.set_focus();
     Ok(())
@@ -227,6 +278,32 @@ pub fn exit_mini_player(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn main_and_mini_outlines_follow_dpi_and_window_mode() {
+        use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, PtInRegion};
+        for scale in [1.0_f64, 1.25, 1.5, 1.75, 2.0] {
+            assert_eq!(outline_diameter(scale, false, true), 0);
+            for (mini, radius, width, height) in [(false, 22.0, 1200, 800), (true, 16.0, 300, 120), (true, 16.0, 60, 60)] {
+                let d = outline_diameter(scale, mini, false);
+                assert!((d as f64 / 2.0 - radius * scale + 1.5).abs() <= 0.25);
+                let w = (width as f64 * scale).round() as i32;
+                let h = (height as f64 * scale).round() as i32;
+                unsafe {
+                    let region = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+                    assert!(!region.is_invalid());
+                    for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+                        assert!(!PtInRegion(region, x, y).as_bool());
+                    }
+                    for (x, y) in [(w / 2, 0), (0, h / 2), (w - 1, h / 2), (w / 2, h - 1), (w / 2, h / 2)] {
+                        assert!(PtInRegion(region, x, y).as_bool());
+                    }
+                    assert!(DeleteObject(region.into()).as_bool());
+                }
+            }
+        }
+    }
 
     #[test]
     fn wider_player_stays_outside_the_snap_zone_after_detaching() {

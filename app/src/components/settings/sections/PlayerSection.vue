@@ -3,7 +3,7 @@
     <div class="settings-subgroup">
       <div class="settings-subgroup-head"><h3>Нижняя панель</h3></div>
       <div class="setting-row" data-setting="Вид нижнего плеера">
-        <div class="setting-copy"><b>Вид нижнего плеера</b></div>
+        <div class="setting-copy"><b>Вид нижнего плеера<NewBadge feature="inlinePlayer" /></b></div>
         <div class="settings-choice player-view-choice" role="group" aria-label="Вид нижнего плеера">
           <button v-for="item in layouts" :key="item.id" type="button"
             :class="{ on: ui.settings.playerLayout === item.id }" :aria-pressed="ui.settings.playerLayout === item.id"
@@ -14,8 +14,8 @@
       </div>
       <div class="setting-row">
         <div class="setting-copy">
-          <b>Кнопки и размеры</b>
-          <span>В редакторе можно перетаскивать кнопки и менять размер плеера.</span>
+          <b>Кнопки и размеры<NewBadge v-if="ui.settings.playerLayout === 'inline'" feature="inlineEditor" /></b>
+          <span>Перетащи кнопки на панели. Порядок и скрытые кнопки сохраняются отдельно для каждого вида.</span>
         </div>
         <button class="settings-reset-button" type="button" @click="ui.togglePlayerEdit(true)">
           <Icon name="layout" :size="15" />Расположение кнопок
@@ -127,7 +127,7 @@
       <div class="setting-row">
         <div class="setting-copy">
           <b>Сбросить раскладку кнопок</b>
-          <span>Вернуть исходное расположение кнопок нижней панели.</span>
+          <span>Вернуть исходное расположение кнопок в выбранном виде.</span>
         </div>
         <button
           class="settings-reset-button"
@@ -142,6 +142,7 @@
 </template>
 
 <script setup lang="ts">
+import NewBadge from "@/components/NewBadge.vue";
 import Icon from "@/components/Icon.vue";
 import { computed } from "vue";
 import { MAX_MUSIC_VIDEO_BLUR } from "@/stores/ui/defaults";

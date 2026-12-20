@@ -125,7 +125,7 @@
                 :aria-checked="ui.settings.economyMode"
                 @click.stop="ui.set('economyMode', !ui.settings.economyMode)">
                 <Icon name="leaf" :size="17" />
-                <span>Экономрежим</span>
+                <span>Экономрежим<NewBadge feature="economy" /></span>
                 <span class="setting-switch" :class="{ on: ui.settings.economyMode }" aria-hidden="true"><i /></span>
               </button>
 
@@ -411,6 +411,7 @@
 </template>
 
 <script setup lang="ts">
+import NewBadge from "@/components/NewBadge.vue";
 import {defineAsyncComponent} from 'vue';
 import {useWorkspaceToolsStore,type WorkspaceTool} from '@/stores/workspaceTools';
 import {usePlaylistFoldersStore} from '@/stores/playlistFolders';

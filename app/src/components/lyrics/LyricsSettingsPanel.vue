@@ -256,7 +256,7 @@
           @input="onNum('musicVideoBlur', $event)"
         />
       </label>
-      <ClipLyricsSettings />
+      <ClipLyricsSettings compact />
     </div>
     </template>
     <template v-else>
@@ -312,7 +312,7 @@
         :class="{ on: s.lyricsMotion }"
         @click="ui.set('lyricsMotion', !s.lyricsMotion)"
       >
-        <span>Плавные переходы</span>
+        <span>Анимация строк<NewBadge feature="lyricMotion" /></span>
         <span class="lset-track"><i /></span>
       </button>
 
@@ -417,6 +417,7 @@
 </template>
 
 <script setup lang="ts">
+import NewBadge from "@/components/NewBadge.vue";
 import EconomyNotice from "@/components/settings/EconomyNotice.vue";
 import ClipLyricsSettings from "./ClipLyricsSettings.vue";
 import LyricsToolOrder from "./LyricsToolOrder.vue";

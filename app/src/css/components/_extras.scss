@@ -101,7 +101,8 @@
 
 .mini-player:not(.mini-artwork) {
   .mini-actions { position: absolute; inset: 0 0 auto auto; }
-  .mini-title, .mini-artist, .mini-lyric { margin-right: 85px; }
+  .mini-title { margin-right: 85px; }
+  .mini-artist, .mini-lyric { min-width: 0; }
 }
 
 .mini-actions {
@@ -353,9 +354,17 @@
   .mini-player:not(.mini-artwork) .mini-cover { max-width: 22cqw; max-height: 22cqw; }
 }
 
-@container mini (min-height: 154px) {
-  .mini-player:not(.mini-artwork) .mini-artist,
-  .mini-player:not(.mini-artwork) .mini-lyric { margin-right: 0; }
+@container mini (min-height: 80px) and (max-height: 178px) {
+  .mini-player:not(.mini-artwork) {
+    .mini-title { min-height: 25px; }
+    .mini-meta { gap: 1px; }
+    .mini-seek { margin-top: 2px; }
+    .mini-toolbar { padding-top: 0; }
+    .mini-controls {
+      --mini-key: min(var(--mini-icon, 15px) * 2, max(24px, (100cqh - 69px) / 1.25));
+      padding-block: 0;
+    }
+  }
 }
 
 @container mini (min-height: 200px) {
@@ -422,6 +431,11 @@
   }
 }
 
+@keyframes mini-phrase-in {
+  from { opacity: .42; transform: translateY(.24em); }
+  to { opacity: 1; transform: none; }
+}
+
 @keyframes mini-art-reveal {
   from { opacity: .65; transform: scale(1.04); }
   to { opacity: 1; transform: none; }
@@ -433,6 +447,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .mini-phrase-motion:not(.mini-still) .mini-lyric { animation: mini-phrase-in 205ms var(--mini-ease); }
   .mini-artwork:not(.mini-still) {
     .mini-cover { animation: mini-art-reveal 245ms var(--mini-ease); }
     .mini-meta, .mini-toolbar { animation: mini-content-reveal 190ms var(--mini-ease); }
@@ -456,7 +471,7 @@
     .mini-cover::after { display: none; }
     .mini-actions { position: static; align-self: center; }
     .mini-meta, .mini-toolbar { margin: 0; }
-    .mini-title, .mini-artist, .mini-lyric { margin-right: 0; }
+    .mini-title { margin-right: 0; }
     .mini-toolbar { padding: 0; border: 0; flex: 0 0 105px; }
     .mini-controls { --mini-count: 3; justify-content: center; }
     .mini-seek, .mini-control-extra, .player-volume-control, .mini-switch { display: none; }

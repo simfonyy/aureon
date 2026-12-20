@@ -78,6 +78,8 @@ export interface InterfaceSettings {
   showPlaylistCovers: boolean;
   showPlayerArtwork: boolean;
   playerButtons: PlayerButtonSlots;
+  playerInlineButtons: PlayerButtonSlots;
+  playerInlineOrder: PlayerButtonId[];
   miniButtons: MiniButtonSlots;
   playerOrder: PlayerButtonId[];
   miniOrder: MiniButtonId[];
@@ -209,6 +211,8 @@ export const defaultInterfaceSettings: InterfaceSettings = {
   showPlaylistCovers: true,
   showPlayerArtwork: true,
   playerButtons: { ...defaultPlayerButtonSlots },
+  playerInlineButtons: { ...defaultPlayerButtonSlots },
+  playerInlineOrder: [...playerButtonOrder],
   miniButtons: { ...defaultMiniButtons },
   playerOrder: [...playerButtonOrder],
   miniOrder: [...miniButtonOrder],

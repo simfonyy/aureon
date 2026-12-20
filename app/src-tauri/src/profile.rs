@@ -69,6 +69,7 @@ pub fn open_main(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let window = app.config().app.windows.iter().find(|w| w.label == "main")
         .ok_or("Missing main window configuration")?;
     let main = tauri::WebviewWindowBuilder::from_config(app, window)?.data_directory(cache).build()?;
+    crate::mini::apply_outline(&main);
     if let Err(error) = set_taskbar_icon(main.hwnd()?) {
         eprintln!("Could not set the Aureon taskbar icon: {error}");
     }

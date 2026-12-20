@@ -326,10 +326,6 @@ html .lyrics-wrap:not(.has-video-background) {
     &.far { filter: blur(calc(var(--lyrics-line-blur) * .48)); opacity: .84; }
     &:hover, &:focus-visible { color: #fffe; filter: none; opacity: 1; }
   }
-  .lyrics-lines.hl-karaoke .lyric-line.on .lyric-word {
-    background-image: linear-gradient(90deg, #fff calc(var(--word-fill) - 4%), #ffffff80 calc(var(--word-fill) + 4%));
-  }
-  .lyrics-lines .lyric-line.on .word-singing { transform: translateY(-.042em); }
   .lyrics-plain-text p { letter-spacing: -.026em; }
 }
 .lyrics-wrap.has-video-background .listening-transport { max-width: 280px; --play-diameter: 46px; }

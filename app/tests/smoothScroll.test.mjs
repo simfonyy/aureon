@@ -48,3 +48,28 @@ test('fractional targets settle on rounded WebView scroll positions at high refr
     }
   }
 });
+
+test('lyrics ease in, reverse direction immediately and do not overshoot a closer target', () => {
+  let y = 0, frame;
+  globalThis.requestAnimationFrame = fn => { frame = fn; return 1; };
+  globalThis.cancelAnimationFrame = () => { frame = null; };
+  const scroll = createScrollFollower(() => y, value => { y = value; });
+  scroll.move(100, true);
+  frame(16);
+  assert.ok(y > 0 && y < 5);
+  const first = y;
+  frame(32);
+  assert.ok(y - first > first);
+  frame(48);
+  const peak = y;
+  scroll.move(0, true);
+  frame(64);
+  assert.ok(y > 0 && y < peak);
+  scroll.move(900, true);
+  frame(80);
+  const closer = y + 2;
+  scroll.move(closer, true);
+  frame(96);
+  assert.equal(y, closer);
+  assert.equal(frame, null);
+});

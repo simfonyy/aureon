@@ -73,6 +73,21 @@ function sanitizeOrder<T extends string>(
   return out;
 }
 
+function restorePlayerSlots(saved: unknown) {
+  const slots = restoreSettings(defaultPlayerButtonSlots, saved);
+  for (const id of playerButtonOrder) {
+    if (!["left", "center", "right", "off"].includes(slots[id])) slots[id] = defaultPlayerButtonSlots[id];
+  }
+  slots.play = "center";
+  return slots;
+}
+
+function buttonKeys(layout: InterfaceSettings["playerLayout"]) {
+  return layout === "inline"
+    ? { slots: "playerInlineButtons", order: "playerInlineOrder" } as const
+    : { slots: "playerButtons", order: "playerOrder" } as const;
+}
+
 function load(): InterfaceSettings {
   try {
     const saved = JSON.parse(
@@ -104,7 +119,8 @@ function load(): InterfaceSettings {
       merged[key] = typeof merged[key] === "number" && Number.isFinite(merged[key])
         ? Math.max(min, Math.min(max, merged[key])) : defaultInterfaceSettings[key];
     }
-    merged.playerButtons = restoreSettings(defaultPlayerButtonSlots, merged.playerButtons);
+    merged.playerButtons = restorePlayerSlots(merged.playerButtons);
+    merged.playerInlineButtons = restorePlayerSlots(saved.playerInlineButtons ?? merged.playerButtons);
     if (merged.playerLayout !== "inline") merged.playerLayout = "classic";
     if (merged.miniLayout !== "cover") merged.miniLayout = "classic";
     for (const [key, min, max] of [
@@ -121,7 +137,7 @@ function load(): InterfaceSettings {
     }
     merged.lyricsToolOrder = sanitizeOrder(merged.lyricsToolOrder, lyricsToolOrder);
     merged.playerEditMode = false;
-    merged.playerButtons.play = "center";
+    merged.playerInlineOrder = sanitizeOrder(saved.playerInlineOrder ?? merged.playerOrder, playerButtonOrder);
     merged.miniButtons.play = true;
     merged.miniButtons.prev = true;
     merged.miniButtons.next = true;
@@ -154,7 +170,9 @@ export const useUiStore = defineStore("ui", {
     apply() {
       applyInterfaceSettings(this.settings);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
+        const persisted = { ...this.settings };
+        if (this.snapshot && this.settings.playerEditMode) restorePlayerLayout(persisted, this.snapshot);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
       } catch {}
     },
 
@@ -191,6 +209,7 @@ export const useUiStore = defineStore("ui", {
         this.finishEdit();
         return;
       }
+      if (this.settings.playerEditMode) return;
       this.beginEdit();
       this.settings.playerEditMode = true;
       this.apply();
@@ -198,7 +217,7 @@ export const useUiStore = defineStore("ui", {
 
     playerZone(id: PlayerButtonId): PlayerZone {
       if (id === "play") return "center";
-      return this.settings.playerButtons[id] ?? "off";
+      return this.settings[buttonKeys(this.settings.playerLayout).slots][id] ?? "off";
     },
 
     playerZoneButtons(zone: PlayerZone): PlayerButtonId[] {
@@ -208,7 +227,7 @@ export const useUiStore = defineStore("ui", {
     },
 
     playerOrderList(): PlayerButtonId[] {
-      return sanitizeOrder(this.settings.playerOrder, playerButtonOrder);
+      return sanitizeOrder(this.settings[buttonKeys(this.settings.playerLayout).order], playerButtonOrder);
     },
 
     miniOrderList(): MiniButtonId[] {
@@ -216,7 +235,8 @@ export const useUiStore = defineStore("ui", {
     },
 
     movePlayerButton(id: PlayerButtonId, zone: PlayerZone, index: number) {
-      if (id === "play" && zone !== "center") return;
+      if (!playerButtonOrder.includes(id) || (id === "play" && zone !== "center")) return;
+      const keys = buttonKeys(this.settings.playerLayout);
 
       const wasIn = this.playerZone(id);
       const order = this.playerOrderList().filter((x) => x !== id);
@@ -236,14 +256,8 @@ export const useUiStore = defineStore("ui", {
 
       order.splice(at, 0, id);
 
-      if (wasIn !== zone) {
-        this.settings.playerButtons = {
-          ...this.settings.playerButtons,
-          [id]: zone,
-        };
-      }
-
-      this.settings.playerOrder = order;
+      if (wasIn !== zone) this.settings[keys.slots][id] = zone;
+      this.settings[keys.order] = order;
       this.apply();
     },
 
@@ -257,11 +271,8 @@ export const useUiStore = defineStore("ui", {
     },
 
     setPlayerZone(id: PlayerButtonId, zone: PlayerZone) {
-      if (id === "play") return;
-      this.settings.playerButtons = {
-        ...this.settings.playerButtons,
-        [id]: zone,
-      };
+      if (id === "play" || !playerButtonOrder.includes(id)) return;
+      this.settings[buttonKeys(this.settings.playerLayout).slots][id] = zone;
       this.apply();
     },
 
@@ -278,12 +289,13 @@ export const useUiStore = defineStore("ui", {
     },
 
     resetPlayerButtons() {
-      this.settings.playerButtons = { ...defaultPlayerButtonSlots };
-      this.settings.playerOrder = [...playerButtonOrder];
+      const keys = buttonKeys(this.settings.playerLayout);
+      this.settings[keys.slots] = { ...defaultPlayerButtonSlots };
+      this.settings[keys.order] = [...playerButtonOrder];
       this.apply();
     },
 
-    resetPlayerLayout() {
+    resetPlayerLayout(includeButtons = false) {
       const d = defaultInterfaceSettings;
       this.settings.playerHeight = d.playerHeight;
       this.settings.playerCoverSize = d.playerCoverSize;
@@ -294,7 +306,12 @@ export const useUiStore = defineStore("ui", {
       this.settings.playerProgressThickness = d.playerProgressThickness;
       this.settings.playerShowTimes = d.playerShowTimes;
       this.settings.playerMetaWidth = d.playerMetaWidth;
-      this.apply();
+      if (includeButtons) {
+        this.settings.showPlayerArtwork = d.showPlayerArtwork;
+        this.resetPlayerButtons();
+      } else {
+        this.apply();
+      }
     },
 
     resetMiniLayout() {

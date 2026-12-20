@@ -124,7 +124,7 @@
         />
       </div>
     </div>
-    <SettingsDetails v-if="!ui.settings.economyMode" label="Фон и эффекты">
+    <SettingsDetails v-if="!ui.settings.economyMode" label="Фон и эффекты" feature="lyricMotion">
       <div class="setting-row">
         <div class="setting-copy">
           <b>Фон панели</b><span>Что показывать за текстом.</span>
@@ -173,7 +173,8 @@
       <SettingToggle
         :model-value="ui.settings.lyricsMotion"
         label="Анимация строк"
-        description="Плавно прокручивать и увеличивать активную строку."
+        feature="lyricMotion"
+        description="Строка плавно выходит вперёд, а в караоке слова приподнимаются в такт вокалу."
         @update:model-value="ui.set('lyricsMotion', $event)"
       />
 
@@ -212,7 +213,7 @@
       />
       <LyricsToolOrder />
     </SettingsDetails>
-    <SettingsDetails label="Текст поверх клипа">
+    <SettingsDetails label="Текст поверх клипа" feature="clipTypography">
       <ClipLyricsSettings />
     </SettingsDetails>
     <SettingsDetails label="Авторы и разборы Genius">
@@ -398,8 +399,6 @@ const marks: Array<{ value: LyricsAnnotationMark; label: string }> = [
   :deep(.setting-slider-row .setting-copy b) { font-size: calc(13px * var(--text-scale, 1)); }
   :deep(.setting-row .settings-choice button) { padding-inline: 9px; }
 }
-#settings-lyrics :deep(.clip-lyrics-options legend) { display: none; }
-#settings-lyrics :deep(.clip-lyrics-options label) { font-size: calc(14px * var(--text-scale, 1)); min-height: 42px; }
 @container settings-body (max-width: 685px) {
   .lyrics-design { grid-template-columns: minmax(0, 1fr); row-gap: 18px; }
   .lettering { position: relative; top: 0; height: 168px; }

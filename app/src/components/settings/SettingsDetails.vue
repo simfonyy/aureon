@@ -1,14 +1,17 @@
 <template>
   <details class="pref-fold">
-    <summary>{{ label }}<Icon name="chevronDown" :size="16" /></summary>
+    <summary><span>{{ label }}<NewBadge v-if="feature" :feature="feature" /></span><Icon name="chevronDown" :size="16" /></summary>
     <div class="fold-body"><slot /></div>
   </details>
 </template>
 
 <script setup lang="ts">
+import NewBadge from "@/components/NewBadge.vue";
 import Icon from "@/components/Icon.vue";
 
-defineProps<{ label: string }>();
+import type { NewFeature } from '@/lib/releaseHighlights';
+
+defineProps<{ label: string; feature?: NewFeature }>();
 </script>
 
 <style scoped>
@@ -35,4 +38,5 @@ summary:hover svg { color: var(--fg); }
 summary:focus-visible { outline: 2px solid var(--accent); }
 details[open] summary svg { transform: rotate(-180deg); }
 details[open] .fold-body { animation: preferences-in .16s ease-out; padding-bottom: 16px; }
+details[open]:has(.fold-body .release-badge) summary :deep(.release-badge) { display: none; }
 </style>

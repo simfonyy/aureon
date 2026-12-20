@@ -8,6 +8,7 @@
       'mini-many': miniButtons.length > 5,
       'mini-still': !creative.motionAllowed,
       'mini-with-lyrics': ui.settings.miniLyricsVisible,
+      'mini-phrase-motion': ui.motionEnabled && ui.settings.lyricsMotion,
     }"
     :style="rootStyle"
     :inert="preview"
@@ -26,7 +27,7 @@
           </Transition>
           <AiTag :show="isAiCurrent" />
         </div>
-        <div v-if="lyric" class="mini-lyric ellipsis" :title="lyric">{{ lyric }}</div>
+        <div v-if="lyric" :key="lyric" class="mini-lyric ellipsis" :title="lyric">{{ lyric }}</div>
         <div v-else class="mini-artist ellipsis" data-no-drag :title="artistLabel">
           <Transition name="pb-swap" mode="out-in">
             <ArtistsLine

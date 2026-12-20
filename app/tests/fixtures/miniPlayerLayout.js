@@ -10,7 +10,8 @@ import { useUiStore } from '@/stores/ui';
 import { applyInterfaceSettings } from '@/stores/ui/apply';
 
 const version = ref(0);
-const app = createApp({ render: () => h(MiniPlayer, { key: version.value }) });
+const lyric = ref('');
+const app = createApp({ render: () => h(MiniPlayer, { key: version.value, lyric: lyric.value }) });
 app.use(createPinia());
 app.use(Quasar, { components: { QMenu, QDialog, QSpinner, QTooltip }, directives: { ClosePopup } });
 app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: MiniPlayer }] }));
@@ -37,6 +38,15 @@ async function measure(title, artist) {
     if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) throw Error('button clipped');
     if (rect.left < text.right && rect.right > text.left && rect.top < text.bottom && rect.bottom > text.top) throw Error('overlap');
   }
+  if (settings.miniLayout === 'classic' && innerHeight >= 120) {
+    const detail = document.querySelector(lyric.value ? '.mini-lyric' : '.mini-artist');
+    const row = detail.getBoundingClientRect();
+    const seek = document.querySelector('.mini-seek').getBoundingClientRect();
+    if (Math.abs(row.right - seek.right) > 1 || Math.abs(row.left - seek.left) > 1) throw Error('unused lyric space');
+    if (row.top < document.querySelector('.mini-actions').getBoundingClientRect().bottom - .1) throw Error('actions overlap lyrics: ' + [row.top, document.querySelector('.mini-actions').getBoundingClientRect().bottom, settings.miniPadding, settings.miniShowTime, seek.bottom, document.querySelector('.mini-toolbar').getBoundingClientRect().top].join('/'));
+    if (row.bottom > seek.top + .1 || seek.bottom > document.querySelector('.mini-toolbar').getBoundingClientRect().top + .1) throw Error('lyrics overlap controls');
+    if (lyric.value && detail.scrollWidth > detail.clientWidth && getComputedStyle(detail).textOverflow !== 'ellipsis') throw Error('missing lyric overflow');
+  }
   return JSON.stringify(buttons);
 }
 
@@ -47,6 +57,23 @@ async function check() {
     for (const title of ['Drowning Love - Chasing Kou', 'ОченьДлинноеНазвание'.repeat(40)]) {
       const after = await measure(title, 'Penguin Piano'.repeat(15));
       if (before !== after) throw Error('controls moved');
+    }
+  }
+  if (innerHeight >= 120) {
+    settings.miniLayout = 'classic';
+    settings.miniLyricsVisible = true;
+    for (const padding of [2, 10, 26]) {
+      for (const showTime of [false, true]) {
+        Object.assign(settings, { miniPadding: padding, miniIconSize: padding === 10 ? 15 : 24, miniShowTime: showTime });
+        applyInterfaceSettings(settings);
+        lyric.value = '';
+        const before = await measure('Short', 'Artist');
+        for (const line of ['В эту строку помещается больше слов', 'ДлинноеСлово'.repeat(30)]) {
+          lyric.value = line;
+          const after = await measure('Short', 'Artist');
+          if (after !== before) throw Error('lyric moved controls');
+        }
+      }
     }
   }
   frameElement.dataset.check = 'ok';
