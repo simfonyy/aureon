@@ -153,8 +153,8 @@
       :breakpoint="0"
       class="sidebar"
     >
-      <div class="sidebar-shell column full-height" :class="{ expanded: sidebarOpen }"
-        @pointerenter="enterSidebar" @pointerleave="leaveSidebar" @focusin="openOnKeyboard"
+      <div ref="sidebarShell" class="sidebar-shell column full-height" :class="{ expanded: sidebarOpen }"
+        @pointerenter="enterSidebar" @pointerleave="collapseIdleSidebar" @focusin="openOnKeyboard"
         @focusout="leaveSidebarFocus" @keydown.esc.stop.prevent="closeSidebar(true)" @click.capture="handleSidebarTap">
         <nav ref="navGroup" class="nav-group nav-group-motion" aria-label="Навигация Aureon">
           <div v-if="navIndicator" class="nav-active-pill" aria-hidden="true"
@@ -187,7 +187,10 @@
         </div>
 
         <q-scroll-area class="col">
-          <PlaylistFolders />
+          <PlaylistFolders
+            @dialog-open="holdSidebar('folder')"
+            @dialog-close="releaseSidebar('folder')"
+          />
           <div
             v-for="pl in sidebarPlaylists"
             :key="pl.kind"
@@ -218,7 +221,14 @@
             />
             <span v-else class="faint t-11">{{ pl.track_count }}</span>
 
-            <q-menu context-menu touch-position class="menu">
+            <q-menu
+              context-menu
+              touch-position
+              class="menu"
+              @before-show="holdSidebar(pl.kind)"
+              @hide="releaseSidebar(pl.kind)"
+              @vue:unmounted="releaseSidebar(pl.kind)"
+            >
               <div class="menu-body" style="min-width: 196px">
                 <div
                   class="menu-item"
@@ -499,18 +509,34 @@ const hotkeys = useHotkeysStore();
 
 const railWidth = 56;
 const sidebarOpen = ref(false);
+const sidebarShell = ref<HTMLElement | null>(null);
+type SidebarPopup = number | "folder";
+let sidebarPopup: SidebarPopup | null = null;
 const query = ref("");
 let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
 function enterSidebar(event: PointerEvent) {
-  if (event.pointerType === "touch") return;
+  if (event.pointerType === "touch" || sidebarOpen.value) return;
   clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => { sidebarOpen.value = true; }, 120);
 }
 
-function leaveSidebar(event: PointerEvent) {
+function holdSidebar(popup: SidebarPopup) {
   clearTimeout(hoverTimer);
-  if (!(event.currentTarget as HTMLElement).querySelector(":focus-visible")) closeSidebar();
+  sidebarPopup = popup;
+}
+
+function releaseSidebar(popup: SidebarPopup) {
+  if (sidebarPopup !== popup) return;
+  sidebarPopup = null;
+  collapseIdleSidebar();
+}
+
+function collapseIdleSidebar() {
+  clearTimeout(hoverTimer);
+  const shell = sidebarShell.value;
+  if (sidebarPopup !== null || shell?.matches(":hover") || shell?.querySelector("button:focus-visible")) return;
+  sidebarOpen.value = false;
 }
 
 function openOnKeyboard(event: FocusEvent) {
@@ -519,11 +545,12 @@ function openOnKeyboard(event: FocusEvent) {
 
 function leaveSidebarFocus(event: FocusEvent) {
   const shell = event.currentTarget as HTMLElement;
-  if (!shell.contains(event.relatedTarget as Node) && !shell.matches(":hover")) closeSidebar();
+  if (!shell.contains(event.relatedTarget as Node)) collapseIdleSidebar();
 }
 
 function closeSidebar(restoreFocus = false) {
   clearTimeout(hoverTimer);
+  sidebarPopup = null;
   if (restoreFocus) (navElements.get(currentNav.value) ?? navElements.get("/"))?.focus();
   sidebarOpen.value = false;
 }
